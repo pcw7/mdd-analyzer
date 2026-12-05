@@ -590,6 +590,48 @@
     return { left, right: left + w, top: y - 13, bottom: y + 2, text, x: left };
   }
 
+  // 표 ↔ 차트 연결: 하락장 구간(일 번호) 하나를 차트에 띠로 강조하고, 차트 위 위치에 해당하는 표 행을 .linked 로 표시한다
+  let hiRange = null;
+  let tapped = null;
+  function rangeAttrs(view, peakDay) {
+    const e = view.episodes.find((v) => v.peak_day === peakDay);
+    const to = e && e.recovered ? e.recovery_day : view.summary.last_day;
+    return { 'data-from': peakDay, 'data-to': to };
+  }
+  function setHighlight(from, to) {
+    const next = from == null ? null : { from, to };
+    if ((next && hiRange && next.from === hiRange.from && next.to === hiRange.to) || (!next && !hiRange)) return;
+    hiRange = next;
+    if (chart) chart.draw();
+  }
+  let linkKey = null;
+  function linkRows(day) {
+    const rows = document.querySelectorAll('tr[data-from]');
+    const key = day == null ? null : [...rows].map((r) => (day >= +r.dataset.from && day <= +r.dataset.to ? 1 : 0)).join('');
+    if (key === linkKey) return;
+    linkKey = key;
+    for (const r of rows) r.classList.toggle('linked', day != null && day >= +r.dataset.from && day <= +r.dataset.to);
+  }
+  function initLinks() {
+    const rowOf = (e) => (e.target.closest ? e.target.closest('tr[data-from]') : null);
+    document.addEventListener('pointerover', (e) => {
+      if (e.pointerType !== 'mouse' || tapped) return;
+      const r = rowOf(e);
+      if (r) setHighlight(+r.dataset.from, +r.dataset.to);
+    });
+    document.addEventListener('pointerout', (e) => {
+      if (e.pointerType !== 'mouse' || tapped) return;
+      if (rowOf(e)) setHighlight(null);
+    });
+    document.addEventListener('click', (e) => {
+      if (e.pointerType === 'mouse') return;
+      const r = rowOf(e);
+      if (r && r !== tapped) { tapped = r; setHighlight(+r.dataset.from, +r.dataset.to); return; }
+      tapped = null;
+      setHighlight(null);
+    });
+  }
+
   // 가장 가까운 점(x 오름차순 배열에서 이분 탐색)
   function nearestIndex(pts, xv) {
     let lo = 0, hi = pts.length - 1;
@@ -692,6 +734,17 @@
 
   const overlayPlugin = {
     id: 'overlay',
+    beforeDatasetsDraw(ch, _args, opts) {
+      if (!hiRange) return;
+      const { ctx, chartArea: a, scales: { x } } = ch;
+      const l = Math.max(a.left, x.getPixelForValue(hiRange.from * 864e5));
+      const r = Math.min(a.right, x.getPixelForValue(hiRange.to * 864e5));
+      if (r <= l) return;
+      ctx.save();
+      ctx.fillStyle = opts.colors.band;
+      ctx.fillRect(l, a.top, r - l, a.bottom - a.top);
+      ctx.restore();
+    },
     afterDatasetsDraw(ch, _args, opts) {
       const { ctx, chartArea: a, scales: { x, y } } = ch;
       const c = opts.colors;
@@ -837,6 +890,8 @@
       surface: css('--surface'), border: css('--border'),
     };
     c.surfaceAlpha = hexToRgba(c.surface, 0.9);
+    c.band = hexToRgba(c.text, 0.06);
+    hiRange = null; tapped = null; linkKey = null;
 
     // y 눈금: 둥근 간격 4~7개, 맨 아래 눈금은 가장 깊은 값(최대 하락·기준선)보다 아래
     const deepest = Math.min(s.mdd * 100, cmpData ? cmpData.cmp.summary.mdd * 100 : 0, ...thresholds.map((t) => t.level * 100), buy ? buy.level : 0);
@@ -923,6 +978,7 @@
             fmtY: (p) => (priceMode ? money(p.c, cur) : pct(p.d / 100)),
             fmtYc: (p) => pct(p.d / 100),
             onChange: (p, q) => {
+              linkRows(p ? p.x / 864e5 : null);
               $('chart-sub').textContent = p
                 ? `${fmtDay(Math.round(p.x / 864e5))} · ${pct(p.d / 100)} · ${money(p.c, cur)}${q ? ` · ${state.cmp.raw.symbol} ${pct(q.d / 100)}` : ''}`
                 : subText;
@@ -1219,7 +1275,7 @@
 
     const head = el('thead', {}, el('tr', {},
       ['고점일', '깊이', '체결', '평단', '투입액', '평가일', '분할매수', '일시매수', '월적립(12개월)'].map((h) => el('th', { text: h }))));
-    const body = el('tbody', {}, [...sim.rows].reverse().map((r) => el('tr', { class: r.recovered ? null : 'current' },
+    const body = el('tbody', {}, [...sim.rows].reverse().map((r) => el('tr', { ...rangeAttrs(view, r.peak_day), class: r.recovered ? null : 'current' },
       el('td', { text: fmtDay(r.peak_day) }),
       el('td', { text: pct(r.depth) }),
       el('td', { text: fillNames(r.fills) }),
@@ -1249,7 +1305,7 @@
       el('th', { text: '회복 기간' })));
 
     const body = el('tbody', {}, list.length
-      ? list.map((e) => el('tr', { class: e.recovered ? null : 'current', title: e.recovered ? `${fmtDay(e.recovery_day)} 회복 · 전체 ${span(e.calendar_days)}` : '아직 회복 중' },
+      ? list.map((e) => el('tr', { ...rangeAttrs(view, e.peak_day), class: e.recovered ? null : 'current', title: e.recovered ? `${fmtDay(e.recovery_day)} 회복 · 전체 ${span(e.calendar_days)}` : '아직 회복 중' },
         el('td', { text: `${fmtDay(e.peak_day)} → ${fmtDay(e.trough_day)}` }),
         el('td', {}, Math.abs(e.depth - mdd) < 1e-12 ? el('strong', { text: pct(e.depth) }) : pct(e.depth)),
         el('td', { text: span(e.trough_day - e.peak_day) }),
@@ -1426,6 +1482,7 @@
   }
 
   async function init() {
+    initLinks();
     initTheme();
     $('watchlist').addEventListener('click', (e) => {
       const a = e.target.closest('.watch');
