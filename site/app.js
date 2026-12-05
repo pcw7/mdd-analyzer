@@ -842,6 +842,7 @@
       { name: '저점매수', level: buy ? buy.level / 100 : null, share: shares[3] },
     ];
     const p = MDD.todayPlan(view.summary.current_dd, levels, budget);
+    foldSum('levels', p.reached.length ? `${fillNames(p.reached)} 도달` : p.next ? `${p.next.name}까지 ${pct(-p.gap)} 더` : '');
     // 3차 1단계-3: 상태별 한 문장, 폰 2줄(약 40자) 안. "더" 로 끝내지 않고 무엇이 더인지 말한다
     const nextText = p.next ? `${p.next.name}(${pct(p.next.level, 0)})까지 ${pct(-p.gap)} 더 빠져야 해요` : '';
     if (!p.reached.length) {
@@ -1167,6 +1168,36 @@
     linkKey = key;
     for (const r of rows) r.classList.toggle('linked', day != null && day >= +r.dataset.from && day <= +r.dataset.to);
   }
+  // 표 접기(3차 2단계-1): .panel[data-fold] 의 머리를 누르면 .panel-body 를 접고 편다. 폰(≤860px)만 기본 접힘, 데스크톱은 늘 펼침.
+  // 접힌 본문은 hidden="until-found" 라 브라우저 찾기가 걸리면 beforematch 로 열린다
+  const FOLD_MQ = window.matchMedia('(max-width: 860px)');
+  const FOLD_KEYS = ['levels', 'ladder', 'dist', 'records'];
+  function foldSum(key, text) { const n = $(`${key}-sum`); if (n) n.textContent = text || ''; }
+  function isFolded(key) { const p = document.querySelector(`.panel[data-fold="${key}"]`); return !!p && p.classList.contains('folded'); }
+  function setFold(key, folded) {
+    const panel = document.querySelector(`.panel[data-fold="${key}"]`);
+    if (!panel) return;
+    const f = !!folded && FOLD_MQ.matches;
+    panel.classList.toggle('folded', f);
+    const body = $(`${key}-body`);
+    if (f) body.setAttribute('hidden', 'until-found'); else body.removeAttribute('hidden');
+    panel.querySelector('.fold').setAttribute('aria-expanded', String(!f));
+  }
+  function initFolds() {
+    for (const key of FOLD_KEYS) {
+      const panel = document.querySelector(`.panel[data-fold="${key}"]`);
+      if (!panel) continue;
+      panel.querySelector('.panel-head').addEventListener('click', (e) => {
+        if (!FOLD_MQ.matches) return;
+        if (e.target.closest('.info, .plan-link, a, input, label')) return; // ⓘ·계획 링크는 제 할 일을
+        setFold(key, !isFolded(key));
+      });
+      $(`${key}-body`).addEventListener('beforematch', () => setFold(key, false));
+      setFold(key, true);
+    }
+    FOLD_MQ.addEventListener('change', () => { for (const key of FOLD_KEYS) setFold(key, true); });
+  }
+
   // 모바일 하단 탭: 누르면 해당 섹션으로 스크롤, 화면에 보이는 섹션의 탭을 진하게
   function initTabbar() {
     const tabs = [...document.querySelectorAll('#tabbar a')];
@@ -2167,6 +2198,7 @@
     const shown = state.showAllLadder ? all : preview;
     const cap = preview.length;
     setMore('ladder-more', all.length, cap, state.showAllLadder);
+    foldSum('dist', current ? `지금 ${pct(s.current_dd)} · 이 구간 회복률 ${pct(current.cum_pct, 0)}` : `${all.length}개 구간`);
 
     const head = el('thead', {}, el('tr', {},
       el('th', { text: '고점 대비' }),
@@ -2237,6 +2269,8 @@
       text = `${minPct}% 넘게 빠진 적이 없어요.`;
     }
     $('episodes-now').textContent = text;
+    foldSum('records', r && r.depth_rank != null ? `${r.count}번 · 지금 깊이 ${r.depth_rank}번째`
+      : r ? `과거 ${r.count}번 · 지금 ${pct(r.current.depth)}` : pastDeep ? `과거 ${pastDeep}번 · 지금 최고가` : `${minPct}% 넘게 빠진 적 없음`);
   }
 
   // 안내 문장 아래 통계 줄: 횟수 · 평균 깊이 · 평균 하락 기간 · 평균 회복 기간
@@ -2489,6 +2523,7 @@
     const reset = (text, error) => {
       msg.textContent = text;
       msg.classList.toggle('error', !!error);
+      foldSum('ladder', '');
       stats.hidden = true;
       stats.replaceChildren();
       table.replaceChildren();
@@ -2519,6 +2554,7 @@
     const item = (label, value) => el('div', {}, el('span', { class: 'mini-label', text: label }),
       el('span', { class: 'mini-value' }, value));
     stats.hidden = false;
+    foldSum('ladder', sm.filled ? `${sm.count}번 중 ${sm.filled}번 체결 · 분할 ${signedPct(sm.avg_ladder)}` : `${sm.count}번 · 기준에 닿은 하락장 없음`);
     if (!sm.filled) {
       stats.replaceChildren(item(`${minPct}% 넘게 빠진 하락장`, `${sm.count}번`), item('체결', '기준에 닿은 하락장이 없어요'));
     } else {
@@ -3011,6 +3047,7 @@
       render();
     });
     initTabbar();
+    initFolds();
     initHelp();
     $('ladder-more').addEventListener('click', () => {
       state.showAllLadder = !state.showAllLadder;

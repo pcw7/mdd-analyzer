@@ -444,6 +444,9 @@ tr.buy .meter > span { background: var(--ink); }
 /* ---------- 읽는 법 ---------- */
 /* ---------- ⓘ 설명 팝오버 ---------- */
 .head-title { display: inline-flex; align-items: baseline; gap: var(--space-1); min-width: 0; }
+/* 표 접기(3차 2단계-1): 폰에서만. 데스크톱은 단추·요약을 숨기고 본문은 늘 펼침 */
+.fold, .fold-sum { display: none; }
+@media print { .panel-body[hidden] { display: block !important; content-visibility: visible !important; } .fold, .fold-sum { display: none !important; } }
 .info {
   display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;
   border: 0; border-radius: var(--radius-control); background: transparent; color: var(--faint);
@@ -530,6 +533,16 @@ tr.buy .meter > span { background: var(--ink); }
   .hero-id { padding-right: 76px; }
   .hero-num { font-size: 44px; line-height: 50px; }
   .hero-verdict { font-size: 14px; line-height: 20px; }
+  /* 표 접기(3차 2단계-1): 머리 어디를 눌러도 접힌다. 첫 줄은 제목 + 꺾쇠, 둘째 줄은 펼쳤을 때 meta · 접혔을 때 결론 요약 */
+  .panel[data-fold] .panel-head { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .panel[data-fold] .panel-head .meta, .panel[data-fold] .panel-head .plan-link { order: 3; }
+  .fold { display: inline-flex; align-items: center; justify-content: center; order: 1; align-self: center; width: 36px; height: 36px; margin: -8px -8px -8px auto; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+  .fold-caret { width: 8px; height: 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+  .panel.folded .fold-caret { transform: translateY(2px) rotate(-135deg); }
+  .fold-sum { order: 4; flex-basis: 100%; color: var(--text); font-size: 14px; line-height: 20px; }
+  .panel.folded .fold-sum:not(:empty) { display: block; }
+  .panel.folded .panel-head { margin-bottom: 0; }
+  .panel.folded .panel-head .meta { display: none; }
   /* 폰 순서: 이름 → 숫자·결론 → 낙폭 자 → 작은 줄 → 스파크 */
   .ruler { order: 3; }
   .hero-foot { order: 4; margin-top: calc(-1 * var(--space-1)); }
