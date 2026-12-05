@@ -712,6 +712,11 @@
     numNode.setAttribute('data-value', numNode.textContent);
     countUp(numNode, 'current', { value: dd, fmt: (v) => pct(v) }, cur);
     $('hero-sub').textContent = `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}${s.recover_needed > 0 ? ` · 회복까지 ${recoverText(s.recover_needed)}` : ''}`;
+    // 등락 한 쌍(2차 3단계-2): 현재가와 최고가 대비 금액(±%). 증권 앱 관습대로 한국식 색은 숫자에만
+    const pair = $('hero-pair');
+    pair.replaceChildren();
+    if (atPeak) pair.append(money(s.last_close, cur), ' · 최고가');
+    else pair.append(money(s.last_close, cur), ' · 최고가보다 ', el('span', { class: 'loss', text: `−${money(s.ath - s.last_close, cur)} (${pct(dd)})` }));
 
     const chips = [];
     const inBuy = !atPeak && !!buy && dd <= buy.level / 100 + 1e-12;

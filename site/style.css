@@ -191,6 +191,8 @@ button, input { font: inherit; color: inherit; }
 .hero-label { color: var(--muted); font-size: var(--fs-small); line-height: 16px; }
 .hero-num { margin-top: var(--space-1); font-size: 56px; line-height: 62px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: normal; white-space: nowrap; }
 .hero-num.counting { font-variant-numeric: tabular-nums; }
+.hero-pair { margin-top: 2px; font-size: 15px; line-height: 20px; color: var(--text); font-variant-numeric: tabular-nums; } /* 등락 한 쌍(2차 3단계-2): 현재가 · 최고가보다 −금액(−%) */
+.hero-pair .loss { color: var(--negative); font-weight: 500; }
 .hero-sub { margin-top: var(--space-1); color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
 .hero-verdict { margin-top: var(--space-2); color: var(--muted); font-size: var(--fs-small); line-height: 16px; }
 .hero-verdict:empty { display: none; }
