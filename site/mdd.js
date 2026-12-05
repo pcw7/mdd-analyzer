@@ -255,6 +255,20 @@
     return { count, last_day: last };
   }
 
+  // 내 평단가 대비 현재 위치. ratio 는 평단 대비 등락률, recover 는 원금 회복에 필요한 수익률(손실일 때만, 아니면 0),
+  // vs_ath 는 평단이 최고가 대비 몇 % 인지, value·pnl 은 수량이 있을 때 평가금액·손익. 평단이나 현재가가 없으면 null
+  function costStats(cost, last, ath, qty) {
+    if (!(cost > 0) || !(last > 0)) return null;
+    const ratio = last / cost - 1;
+    return {
+      ratio,
+      recover: ratio < 0 ? recoverNeeded(ratio) : 0,
+      vs_ath: ath > 0 ? cost / ath - 1 : null,
+      value: qty > 0 ? qty * last : null,
+      pnl: qty > 0 ? qty * (last - cost) : null,
+    };
+  }
+
   // 고점 기준 겹쳐 보기: minDepth 이하로 빠진 하락장마다 "고점일 = 0일"로 맞춘 경로(x 달력일, y 하락률). maxDays 까지만 자른다.
   // current 는 진행 중인 마지막 하락장(없으면 null), past 는 회복한 것들, median 은 past 의 step 일 간격 중앙값 경로
   // (각 하락장은 회복이 끝난 뒤를 0 으로 본다)
@@ -500,6 +514,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly, cleanSeries,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge, calendarGrid, overlayPaths,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge, calendarGrid, overlayPaths, costStats,
   };
 });

@@ -381,6 +381,12 @@ body.vt #result { transition: none; }
 .panel-foot { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--rule); color: var(--muted); line-height: 30px; }
 .panel-foot input { margin: 0 2px; }
 .panel-foot .hint { color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
+.cost-box { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--rule); display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; }
+.cost-box label { white-space: nowrap; }
+.cost-box .hint, .cost-box .cost-note { flex: 1 0 100%; }
+.cost-box .cost-note { margin-top: 4px; color: var(--text); }
+#cost { width: 92px; }
+#qty { width: 68px; }
 
 /* ---------- tables ---------- */
 .scroll-hint { position: relative; margin: 0 -4px; }

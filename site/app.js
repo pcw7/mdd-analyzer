@@ -490,6 +490,7 @@
 
   function render() {
     if (!state.raw) return;
+    if (costState.symbol !== state.raw.symbol) loadCost();
     let views;
     try {
       views = getViews();
@@ -513,6 +514,7 @@
     renderHero(view, cur, thresholds, buy);
     renderKpis(view.summary, cur);
     renderLevels(view, cur, thresholds, buy, base);
+    renderCost(view, cur);
     renderChart(view, cur, thresholds, buy);
     renderCompareNote(view);
     renderLadder(view, cur, base, buy);
@@ -874,6 +876,51 @@
       }
     }
     if (limit != null && limit !== Math.round(price)) sub.append(` · 호가 ${money(limit, cur)}`);
+  }
+
+  /* ---------- 내 평단가 (내 기기에만 저장) ---------- */
+
+  const COST_KEY = 'mdd.cost.';
+  const costState = { symbol: null };
+
+  // 종목이 바뀌면 그 종목의 평단가·수량을 저장소에서 꺼내 입력칸에 채운다
+  function loadCost() {
+    costState.symbol = state.raw.symbol;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(COST_KEY + state.raw.symbol) || 'null'); } catch { /* 깨졌으면 없는 것으로 */ }
+    $('cost').value = saved && saved.price > 0 ? saved.price : '';
+    $('qty').value = saved && saved.qty > 0 ? saved.qty : '';
+  }
+
+  function saveCost() {
+    const price = Number($('cost').value);
+    const qty = Number($('qty').value);
+    try {
+      if (price > 0) localStorage.setItem(COST_KEY + state.raw.symbol, JSON.stringify({ price, qty: qty > 0 ? qty : 0 }));
+      else localStorage.removeItem(COST_KEY + state.raw.symbol);
+    } catch { /* 저장 못 해도 괜찮아요 */ }
+  }
+
+  // 입력한 평단(종목의 거래 통화)을 지금 보는 통화로 바꾼 값. 원화 보기에서는 마지막 날의 환율을 쓴다
+  function costInfo(view) {
+    const price = Number($('cost').value);
+    if (!(price > 0) || !state.views || !state.views.native) return null;
+    const nat = state.views.native.summary.last_close;
+    const rate = view.currency === state.raw.currency || !(nat > 0) ? 1 : view.summary.last_close / nat;
+    return { price: price * rate, qty: Number($('qty').value) || 0 };
+  }
+
+  function renderCost(view, cur) {
+    const note = $('cost-note');
+    $('cost-cur').textContent = state.raw.currency || '';
+    const info = costInfo(view);
+    const st = info && MDD.costStats(info.price, view.summary.last_close, view.summary.ath, info.qty);
+    if (!st) { note.textContent = ''; return; }
+    const parts = [`내 평단 대비 ${signedPct(st.ratio)}`];
+    if (st.recover > 0) parts.push(`원금 회복까지 ${recoverText(st.recover)}`);
+    if (st.vs_ath != null) parts.push(st.vs_ath < -0.0005 ? `평단은 최고가보다 ${pct(-st.vs_ath)} 아래` : '평단이 최고가 이상이에요');
+    if (st.value != null) parts.push(`평가 ${money(st.value, cur)} (${st.pnl < 0 ? '−' : '+'}${money(Math.abs(st.pnl), cur)})`);
+    note.textContent = parts.join(' · ');
   }
 
   // 원화 그대로 보는 국내 주식(.KS/.KQ)만 호가 단위를 쓴다. 지수·원화 환산한 미국 종목은 해당 없음
@@ -1534,6 +1581,12 @@
     } else {
       if (buy) lines.push({ value: buy.level, label: `저점매수 ${pct(buy.level / 100, 0)}`, color: c.control, bold: true });
       for (const t of thresholds) lines.push({ value: t.level * 100, label: `${t.name} ${pct(t.level, 0)}`, color: c.control, faint: true });
+    }
+    // 내 평단가: 가격 보기에는 그 가격에, 하락률 보기에는 최고가 대비 위치에(최고가보다 높으면 그릴 자리가 없다)
+    const cost = costInfo(main);
+    if (cost) {
+      if (priceMode) lines.push({ value: cost.price, label: `내 평단 ${moneyInt(cost.price, cur)}`, color: c.muted, bold: true });
+      else if (cost.price < s.ath) lines.push({ value: (cost.price / s.ath - 1) * 100, label: `내 평단 ${pct(cost.price / s.ath - 1, 0)}`, color: c.muted, bold: true });
     }
 
     // 주석: 현재 위치, 최대 하락 지점
@@ -2467,6 +2520,7 @@
       render();
     });
     for (const id of ['t1', 't2', 't3']) $(id).addEventListener('input', render);
+    for (const id of ['cost', 'qty']) $(id).addEventListener('input', () => { saveCost(); render(); });
     $('currency').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b || b.disabled) return;

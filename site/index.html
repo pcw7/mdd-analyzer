@@ -179,6 +179,12 @@
             <div class="panel-foot">
               <label for="base">저점매수 기준 회복률 <input id="base" type="number" min="1" max="100" step="1" value="80">%</label>
               <p class="hint" id="base-hint"></p>
+              <div class="cost-box">
+                <label for="cost">내 평단가 <input id="cost" type="number" min="0" step="any" inputmode="decimal" placeholder="없음"><span class="unit" id="cost-cur"></span></label>
+                <label for="qty">수량 <input id="qty" type="number" min="0" step="any" inputmode="decimal" placeholder="선택"></label>
+                <p class="hint">내 기기에만 저장돼요. 링크와 공유 카드에는 들어가지 않아요.</p>
+                <p class="panel-note cost-note" id="cost-note"></p>
+              </div>
             </div>
           </section>
 

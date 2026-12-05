@@ -498,3 +498,17 @@ test('overlayPaths: 고점일을 0일로 맞춘 과거·현재 경로와 중앙�
   const none = MDD.overlayPaths(r.series, [], {});
   assert.deepEqual([none.count, none.current, none.median.length], [0, null, 0]);
 });
+
+test('costStats: 평단 대비 등락률·회복 필요 수익률·평가손익', () => {
+  const s = MDD.costStats(100, 80, 120, 10);
+  assert.ok(close(s.ratio, -0.2));
+  assert.ok(close(s.recover, 0.25));
+  assert.ok(close(s.vs_ath, 100 / 120 - 1));
+  assert.equal(s.value, 800);
+  assert.equal(s.pnl, -200);
+  const up = MDD.costStats(100, 130, 120, 0);
+  assert.ok(close(up.ratio, 0.3));
+  assert.equal(up.recover, 0);
+  assert.equal(up.value, null);
+  assert.equal(MDD.costStats(0, 80, 120, 1), null);
+});
