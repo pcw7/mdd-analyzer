@@ -390,6 +390,7 @@ body.vt #result { transition: none; }
   background-image: linear-gradient(var(--border), var(--border)); background-repeat: no-repeat; background-position: right top; background-size: 1px 100%;
 }
 .sim-detail { display: none; }
+.row-toggle { display: none; } /* 폰에서만 보이는 행 펼침 단추(3차 6단계 접근성) */
 #episodes th, #episodes td, #dist th, #dist td { padding: 0 4px; }
 .table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } /* 2차 4단계-2: 네 표 공통 — 숫자 폭 고정, 제브라·머리 밴드 없음, 숫자 우측 정렬 */
 .table th {
@@ -608,9 +609,12 @@ tr.buy .meter > span { background: var(--ink); }
   #ladder-table th:nth-child(n+4):nth-child(-n+6), #ladder-table td:nth-child(n+4):nth-child(-n+6),
   #ladder-table th:nth-child(n+8), #ladder-table td:nth-child(n+8) { display: none; }
   #ladder-table th, #ladder-table td { padding-left: 4px; padding-right: 4px; }
-  #ladder-table tbody tr[data-from] { cursor: pointer; }
-  #ladder-table tbody tr[data-from] td:first-child::before { content: '+'; display: inline-block; width: 1.2ch; color: var(--faint); }
-  #ladder-table tbody tr.open td:first-child::before { content: '−'; }
+  #ladder-table tbody tr[data-detail] { cursor: pointer; }
+  /* 행 펼침 단추: 보이는 건 + / − 한 글자, 히트 영역은 24px. tr 의 aria-expanded 대신 이 단추가 상태를 가진다 */
+  .row-toggle { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -4px 2px -4px -4px; padding: 0; border: 0; background: none; color: var(--faint); font: inherit; cursor: pointer; vertical-align: middle; }
+  .row-toggle::before { content: '+'; }
+  tr.open .row-toggle::before { content: '−'; }
+  .row-toggle:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; border-radius: 4px; }
   #ladder-table .sim-detail { display: table-row; }
   #ladder-table .sim-detail td { padding: 0; height: auto; text-align: left; white-space: normal; border-bottom: 1px solid var(--rule); min-width: 0; position: static; }
   #ladder-table tr:last-child td { border-bottom: 0; }
@@ -730,9 +734,7 @@ body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padd
 @media (max-width: 860px) {
   #dist th:nth-child(n+4), #dist td:nth-child(n+4) { display: none; }
   #dist th, #dist td { padding-left: 4px; padding-right: 4px; }
-  #dist tbody tr[aria-expanded] { cursor: pointer; }
-  #dist tbody tr[aria-expanded] td:first-child::before { content: '+'; display: inline-block; width: 1.2ch; color: var(--faint); }
-  #dist tbody tr.open td:first-child::before { content: '−'; }
+  #dist tbody tr[data-detail] { cursor: pointer; }
   #dist .sim-detail { display: table-row; }
   #dist .sim-detail td { display: table-cell; padding: 0; height: auto; text-align: left; white-space: normal; border-bottom: 1px solid var(--rule); min-width: 0; position: static; }
   #dist tr:last-child td { border-bottom: 0; }
@@ -749,8 +751,9 @@ body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padd
 .ruler-end { position: absolute; top: 31px; font-size: 11px; line-height: 14px; color: var(--faint); white-space: nowrap; }
 .ruler-end.l { left: 0; }
 .ruler-end.r { right: 0; }
-.ruler-tick { position: absolute; top: 15px; width: 20px; height: 20px; margin-left: -10px; padding: 0; border: 0; background: none; cursor: pointer; }
-.ruler-tick::before { content: ""; position: absolute; left: 9px; top: 3px; width: 2px; height: 14px; background: var(--control); }
+/* 3차 6단계 접근성: 눈금 단추의 히트 영역 20 → 28px(보이는 눈금 2×14 는 그대로 가운데) */
+.ruler-tick { position: absolute; top: 11px; width: 28px; height: 28px; margin-left: -14px; padding: 0; border: 0; background: none; cursor: pointer; }
+.ruler-tick::before { content: ""; position: absolute; left: 13px; top: 7px; width: 2px; height: 14px; background: var(--control); }
 .ruler-tick.bold::before { background: var(--muted); }
 .ruler-tick:hover::before { background: var(--text); }
 .ruler-tick:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; border-radius: 3px; }

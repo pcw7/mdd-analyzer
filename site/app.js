@@ -891,8 +891,8 @@
       const name = p.key === 'all' ? '전체 기간' : p.key === 'ytd' ? '올해 들어' : `최근 ${p.label}`;
       const attrs = {
         type: 'button', class: 'period',
-        title: `${name} ${fmtRet(p.ret)} · 그 기간 최대 하락 ${pct(p.mdd)}`,
-        'aria-label': `${name} 수익률 ${fmtRet(p.ret)}, 최대 하락 ${pct(p.mdd)}. 누르면 조회 기간이 바뀌어요`,
+        // 접근 가능한 이름은 보이는 글(기간 + 수익률)과 같아야 한다(axe label-content-name-mismatch, 3차 6단계). 설명은 title 로
+        title: `${name} ${fmtRet(p.ret)} · 그 기간 최대 하락 ${pct(p.mdd)} · 누르면 조회 기간이 바뀌어요`,
       };
       if (p.years != null) attrs['data-years'] = String(p.years);
       else attrs['data-start'] = MDD.dayToISO(p.startDay);
@@ -1305,11 +1305,12 @@
       if (rowOf(e)) setHighlight(null);
     });
     document.addEventListener('click', (e) => {
-      const simRow = e.target.closest ? e.target.closest('#ladder-table tbody tr[data-from], #dist tbody tr[aria-expanded]') : null;
+      const simRow = e.target.closest ? e.target.closest('.table tbody tr[data-detail]') : null;
       if (simRow && window.matchMedia('(max-width: 860px)').matches) {
         const open = !simRow.classList.contains('open');
         simRow.classList.toggle('open', open);
-        simRow.setAttribute('aria-expanded', String(open));
+        const tg = simRow.querySelector('.row-toggle');
+        if (tg) { tg.setAttribute('aria-expanded', String(open)); tg.setAttribute('aria-label', open ? '자세히 접기' : '자세히 펼치기'); }
       }
       if (e.pointerType === 'mouse') return;
       const r = rowOf(e);
@@ -2233,8 +2234,8 @@
       const isCurrent = current && r.level === current.level;
       const cls = [isBuy ? 'buy' : '', isCurrent ? 'current' : ''].filter(Boolean).join(' ');
       const cmpVal = cmpRows ? pct((cmpRows.find((x) => x.level === r.level) || {}).cum_pct) : null;
-      const main = el('tr', { class: cls || null, 'aria-expanded': 'false' },
-        el('td', {}, r.level === 0 ? '0% 최고가' : pct(r.level / 100, 0),
+      const main = el('tr', { class: cls || null, 'data-detail': '' },
+        el('td', {}, rowToggle(), r.level === 0 ? '0% 최고가' : pct(r.level / 100, 0),
           isCurrent ? pill(`현재 ${pct(s.current_dd)}`) : null,
           isBuy ? pill('저점매수', true) : null),
         el('td', { text: money(s.ath * (1 + r.level / 100), cur) }),
@@ -2592,8 +2593,8 @@
     setMore('sim-more', simAll.length, PREVIEW_ROWS, state.showAllSim);
     const body = el('tbody', {}, simList.flatMap((r) => {
       const filled = r.fills.length > 0;
-      const main = el('tr', { ...rangeAttrs(view, r.peak_day), class: r.recovered ? null : 'current', 'aria-expanded': 'false' },
-        el('td', { text: fmtDay(r.peak_day) }),
+      const main = el('tr', { ...rangeAttrs(view, r.peak_day), class: r.recovered ? null : 'current', 'data-detail': '' },
+        el('td', {}, rowToggle(), fmtDay(r.peak_day)),
         el('td', { text: pct(r.depth) }),
         el('td', { text: fillNames(r.fills) }),
         el('td', { class: filled ? null : 'quiet', text: filled ? money(r.avg_price, cur) : '–' }),
@@ -2615,6 +2616,11 @@
     now.textContent = ongoing
       ? `지금 진행 중인 하락에서는 ${fillNames(ongoing.fills)}에서 사서 평단 ${money(ongoing.avg_price, cur)}, 현재 수익률 ${signedPct(ongoing.ladder_return)}예요.`
       : '';
+  }
+
+  // 폰에서 행을 펼치는 단추(3차 6단계 접근성): tr 에는 aria-expanded 를 둘 수 없어 안의 단추가 상태를 가진다. 데스크톱(모든 열이 보임)에서는 숨긴다
+  function rowToggle() {
+    return el('button', { type: 'button', class: 'row-toggle', 'aria-expanded': 'false', 'aria-label': '자세히 펼치기' });
   }
 
   // 모바일 펼침 행(.sim-detail)의 항목 하나: 이름(dt)과 값(dd)

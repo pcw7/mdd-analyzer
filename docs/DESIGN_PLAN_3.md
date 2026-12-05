@@ -145,8 +145,9 @@
 - [ ] **폰 성능** (M): LCP 4.3s · TBT 530~760ms. 첫 그림 뒤로 미룰 것(Chart.js 로드·표 계산·사이드바 15종목 스파크)을 재서 나누고, 글꼴 preload,
   데이터 JSON 크기 확인. 목표 폰 성능 **85 이상**, 데스크톱 94 유지.
 - [ ] **CLS** (S): `#filters` · `#search` 높이를 미리 잡음(히어로 skeleton 과 같은 방식). 목표 데스크톱 CLS **0.05 이하**.
-- [ ] **접근성** (S): 하락장 기록 `tr` 의 `aria-expanded` 를 안의 단추로 옮기거나 role 정리, `.ruler-tick` 히트 영역 20 → 28px(보이는 눈금은 그대로), 눈금 간격.
+- [x] **접근성** (S): 하락장 기록 `tr` 의 `aria-expanded` 를 안의 단추로 옮기거나 role 정리, `.ruler-tick` 히트 영역 20 → 28px(보이는 눈금은 그대로), 눈금 간격.
   목표 접근성 **100**.
+  → Lighthouse(배포본, 2026-12-05)가 짚은 셋을 고침: 분포·시뮬레이션 `tr` 의 aria-expanded → 안의 `.row-toggle` 단추(24px), `.ruler-tick` 28px, 기간 칩은 aria-label 을 빼고 보이는 글이 이름.
 - [ ] **글자 크기·효과** (S): 12px 사용처를 목록으로 만들어 라벨·데이터는 13px, 축 눈금·캡션·칩만 12px. `.watch[aria-current]` inset 그림자 → `border-left`,
   `.ruler-now` 링 → `border`. 검사기 FAIL 0. 카드 쌍 높이 불일치는 원인 요소를 찾아 행 수를 맞춘다.
 - 검증: Lighthouse 4화면 전후 표(§8), 검사기 재실행, 스모크·단위·pytest.
