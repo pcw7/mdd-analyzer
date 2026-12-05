@@ -391,6 +391,7 @@ body.vt #result { transition: none; }
   color: var(--faint); font-size: var(--fs-small); font-weight: 400; white-space: nowrap;
   border-bottom: 1px solid var(--border);
 }
+.table .rank { display: inline-block; min-width: 1.6em; margin-right: 4px; color: var(--faint); font-size: 12px; } /* 기록 표 순위(깊이순) */
 :where(.table td) { color: var(--muted); }
 /* 핵심 열만 진하게 */
 :where(.table td:first-child, #ladder-table td:nth-child(7), #dist td:nth-child(2), #dist td:nth-child(3), #episodes td:nth-child(2), #yearly td:nth-child(3)) { color: var(--text); }

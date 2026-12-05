@@ -2490,18 +2490,21 @@
     const list = state.showAllEpisodes ? all : all.slice(0, cap);
 
     const head = el('thead', {}, el('tr', {},
-      el('th', { text: '고점 → 저점' }),
+      el('th', { text: '고점 → 저점', title: '앞 숫자는 깊이 순위' }),
       el('th', { text: '하락률' }),
       el('th', { text: '하락 기간' }),
-      el('th', { text: '회복 기간' })));
+      el('th', { text: '회복 기간' }),
+      el('th', { text: '수면 아래', title: '고점에서 다시 고점까지 걸린 전체 기간' })));
+    const rankOf = new Map(all.slice().sort((a, b) => a.depth - b.depth).map((e, i) => [e, i + 1])); // 깊이 순위(1 = 가장 깊음)
 
     const body = el('tbody', {}, list.length
       ? list.map((e) => el('tr', { ...rangeAttrs(view, e.peak_day), class: e.recovered ? null : 'current', tabindex: '0', title: `${e.recovered ? `${fmtDay(e.recovery_day)} 회복 · 전체 ${span(e.calendar_days)}` : '아직 회복 중'} · 누르면 이 구간만 봐요` },
-        el('td', { text: `${fmtDay(e.peak_day)} → ${fmtDay(e.trough_day)}` }),
+        el('td', {}, el('span', { class: 'rank', text: String(rankOf.get(e) || '') }), `${fmtDay(e.peak_day)} → ${fmtDay(e.trough_day)}`),
         el('td', {}, Math.abs(e.depth - mdd) < 1e-12 ? el('strong', { text: pct(e.depth) }) : pct(e.depth)),
         el('td', { text: span(e.trough_day - e.peak_day) }),
-        el('td', {}, e.recovered ? span(e.recovery_day - e.trough_day) : pill('회복 중'))))
-      : el('tr', { class: 'empty-row' }, el('td', { colspan: '4', text: '조회 기간에 10% 넘게 빠진 적이 없어요.' })));
+        el('td', {}, e.recovered ? span(e.recovery_day - e.trough_day) : pill('회복 중')),
+        el('td', { class: e.recovered ? null : 'quiet', text: e.recovered ? span(e.calendar_days) : `${span(e.calendar_days)}째` })))
+      : el('tr', { class: 'empty-row' }, el('td', { colspan: '5', text: '조회 기간에 10% 넘게 빠진 적이 없어요.' })));
     $('episodes').replaceChildren(head, body);
     renderEpisodesNow(view.episodes);
     renderEpisodesStats(view.episodes);
