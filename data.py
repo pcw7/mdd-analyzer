@@ -67,6 +67,49 @@ def fx_symbol(currency: str) -> str | None:
     return f"{currency}KRW=X"
 
 
+# 마감 뒤 이 시간까지는 그날 종가가 아직 확정되지 않은 것으로 본다
+# (야후는 코스피 마감을 15:00으로 적지만 실제 종가는 15:30에 나온다)
+SETTLE_MARGIN = pd.Timedelta(minutes=30)
+
+
+def _now() -> pd.Timestamp:
+    return pd.Timestamp.now(tz="UTC")
+
+
+def _as_ts(value, tzname: str | None) -> pd.Timestamp | None:
+    """야후 메타데이터의 시각(epoch 초 또는 Timestamp)을 tz 있는 Timestamp로."""
+    if value is None:
+        return None
+    ts = pd.Timestamp(value, unit="s", tz="UTC") if isinstance(value, (int, float)) else pd.Timestamp(value)
+    if ts.tzinfo is None:
+        ts = ts.tz_localize("UTC")
+    return ts.tz_convert(tzname or "UTC")
+
+
+def drop_unfinished_last_bar(df: pd.DataFrame, meta: dict) -> pd.DataFrame:
+    """아직 끝나지 않은 거래일의 봉(장중 임시 종가)을 뺀다.
+
+    비트코인처럼 24시간 거래되는 자산은 받는 시점의 당일 봉이 늘 미완성이고, 주식도 장중에 받으면 같다.
+    야후 메타데이터의 정규장 시작·끝으로 판단한다: 마지막 봉의 날짜가 지금 정규장의 날짜이고
+    아직 마감 뒤 SETTLE_MARGIN이 지나지 않았으면 뺀다. df 인덱스는 거래소 현지 날짜(시간대 없음)여야 한다.
+    """
+    if df.empty:
+        return df
+    tzname = meta.get("exchangeTimezoneName")
+    regular = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+    start = _as_ts(regular.get("start"), tzname)
+    end = _as_ts(regular.get("end"), tzname)
+    last_day = df.index[-1]
+    if start is not None and end is not None:
+        session_day = start.normalize().tz_localize(None)
+        unfinished = last_day == session_day and _now() < end + SETTLE_MARGIN
+    else:
+        # 정규장 정보가 없으면 24시간 자산만 UTC 기준 오늘 봉을 뺀다
+        today = _now().tz_convert(tzname or "UTC").normalize().tz_localize(None)
+        unfinished = meta.get("instrumentType") == "CRYPTOCURRENCY" and last_day == today
+    return df.iloc[:-1] if unfinished else df
+
+
 def _download(symbol: str) -> tuple[pd.DataFrame | None, dict]:
     with _lock:
         hit = _cache.get(symbol)
@@ -86,6 +129,7 @@ def _download(symbol: str) -> tuple[pd.DataFrame | None, dict]:
         df.index = df.index.normalize()
         df = df[~df.index.duplicated(keep="last")].sort_index()
         df = df.dropna(subset=["Close"])
+        df = drop_unfinished_last_bar(df, meta)
         # 영국 주식은 펜스(GBp)로 나온다 → 파운드로 바꾼다.
         if meta.get("currency") == "GBp":
             df = df / 100
