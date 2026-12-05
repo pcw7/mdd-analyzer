@@ -714,7 +714,7 @@
     })) : null;
 
     const c = {
-      font: css('--font'), hue: css('--hue'), hueFill: css('--hue-fill'), text: css('--text'),
+      font: css('--font'), hue: css('--chart-1'), hueFill: css('--chart-1-fill'), chart2: css('--chart-2'), text: css('--text'),
       muted: css('--muted'), faint: css('--faint'), grid: css('--grid'), control: css('--control'),
       surface: css('--surface'), border: css('--border'),
     };
@@ -776,13 +776,13 @@
         }, ...(cmpPts ? [{
           label: cmpData.name,
           data: cmpPts,
-          borderColor: '#e07b00',
+          borderColor: c.chart2,
           borderWidth: 1.2,
           fill: false,
           pointRadius: 0,
           pointHitRadius: 0,
           pointHoverRadius: 4,
-          pointHoverBackgroundColor: '#e07b00',
+          pointHoverBackgroundColor: c.chart2,
           pointHoverBorderColor: c.surface,
           tension: 0,
         }] : [])],
