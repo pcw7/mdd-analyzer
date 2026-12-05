@@ -36,7 +36,7 @@
   /* 간격: 4px 격자 */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
   --card-pad: 20px;
-  --radius: 8px;
+  --radius: 6px;
   --radius-control: 6px;
   --control-height: 32px;
   --row: 34px;
@@ -54,10 +54,6 @@
   --t-fast: 150ms;
   --t-base: 200ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
-  --edge: inset 0 1px 0 rgba(255,255,255,.04); /* 3D 1단계: 다크는 그림자만으론 층이 안 보여 위쪽 밝은 선을 함께 씀 */
-  --shadow-near: 0 1px 2px rgba(0,0,0,.45);
-  --shadow-far: 0 12px 32px -12px rgba(0,0,0,.55);
-  --shadow-far-hover: 0 14px 32px -12px rgba(0,0,0,.7);
 }
 
 :root[data-theme="light"] { /* 시스템 라이트와 같은 값 — 아래 @media 와 동기 유지 */
@@ -74,7 +70,6 @@
   --warning: #8f5200; --warning-bg: #fff3df;
   --pill-bg: #efefef; --pill-ink: #3d3d3d;
   --grid: #e8e8e8;
-  --edge: 0 0 0 rgba(0,0,0,0); --shadow-near: 0 1px 2px rgba(0,0,0,.08); --shadow-far: 0 12px 32px -16px rgba(0,0,0,.14); --shadow-far-hover: 0 14px 32px -16px rgba(0,0,0,.22);
 }
 @media (prefers-color-scheme: light) {
   :root[data-theme="system"] {
@@ -91,7 +86,6 @@
     --warning: #8f5200; --warning-bg: #fff3df;
     --pill-bg: #efefef; --pill-ink: #3d3d3d;
     --grid: #e8e8e8;
-    --edge: 0 0 0 rgba(0,0,0,0); --shadow-near: 0 1px 2px rgba(0,0,0,.08); --shadow-far: 0 12px 32px -16px rgba(0,0,0,.14); --shadow-far-hover: 0 14px 32px -16px rgba(0,0,0,.22);
   }
 }
 
@@ -188,34 +182,7 @@ button, input { font: inherit; color: inherit; }
   margin-bottom: var(--space-4); padding: var(--space-5);
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
 }
-.hero::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; transition: opacity var(--t-base) var(--ease); }
-.hero--calm::before { background: linear-gradient(90deg, color-mix(in srgb, var(--accent-color) 4%, transparent), transparent 70%); }
-.hero--buy::before { background: linear-gradient(90deg, color-mix(in srgb, var(--accent-color) 10%, transparent), transparent 75%); }
-.hero--below::before { background: linear-gradient(90deg, color-mix(in srgb, var(--warning) 8%, transparent), transparent 75%); }
-.hero > * { position: relative; }
-/* 7단계-6 히어로 배경 흐름 — 상태색 글로우가 8초 주기로 천천히 떠다닌다. transform 만 움직임. 동작 줄이기면 애니메이션 없이 중앙에 정지 */
-.hero { overflow: hidden; isolation: isolate; --glow-a: .14; --glow-c: var(--accent-color); }
-.hero--buy { --glow-a: .22; }
-.hero--below { --glow-a: .18; --glow-c: var(--warning); }
-[data-theme="light"] .hero { --glow-a: .07; }
-[data-theme="light"] .hero--buy { --glow-a: .11; }
-[data-theme="light"] .hero--below { --glow-a: .09; }
-.hero::after {
-  content: ""; position: absolute; z-index: -1; pointer-events: none;
-  width: 60%; aspect-ratio: 1; right: -8%; top: 50%; transform: translate3d(0, -50%, 0);
-  border-radius: 50%;
-  background: radial-gradient(circle closest-side, color-mix(in srgb, var(--glow-c) calc(var(--glow-a) * 100%), transparent), transparent 60%);
-}
-@media (prefers-color-scheme: light) {
-  [data-theme="system"] .hero { --glow-a: .07; }
-  [data-theme="system"] .hero--buy { --glow-a: .11; }
-  [data-theme="system"] .hero--below { --glow-a: .09; }
-}
-/* 3D 1단계-1 히어로 tilt — app.js 가 data-tilt 와 --rx/--ry 를 넣을 때만 적용(터치·모션 줄이기는 정적). transform 만이라 레이아웃은 그대로. 움직이는 동안은 transition 없이 즉시 따라오고, 나가면 원위치로 돌아감. 그림자는 페인트 비용 때문에 생략 */
-#hero[data-tilt] { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
-#hero[data-tilt="rest"] { transition: transform var(--t-base) var(--ease); }
-@keyframes hero-glow { from { transform: translate3d(-10%, calc(-50% - 2%), 0); } to { transform: translate3d(10%, calc(-50% + 2%), 0); } }
-@media (prefers-reduced-motion: no-preference) { .hero::after { animation: hero-glow 8s ease-in-out alternate infinite; } }
+/* 2차 디자인 1단계-2: 히어로의 상태 그라데이션·글로우·tilt 를 뺐다. 면은 톤 한 단계(--surface) + 헤어라인(--border)으로만 구분한다 */
 .hero-id { min-width: 0; padding-right: 72px; }
 .hero h1 { font-size: var(--fs-title); line-height: 30px; font-weight: 500; letter-spacing: -0.01em; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-2); }
@@ -701,14 +668,7 @@ body.skel .hero-spark::after { height: 64px; }
 body.skel #base-hint { min-height: 32px; }
 body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); } /* 안내는 유지하되 자리는 차지하지 않게 */
 
-/* ---------- 카드 층 그림자 (3D 1단계-2) ---------- */
-.panel, .kpis, #hero { box-shadow: var(--edge), var(--shadow-near), var(--shadow-far); }
-.watch[aria-current="page"] { box-shadow: inset 2px 0 0 var(--accent-color), var(--shadow-near); }
-@media (hover: hover) {
-  .panel, .kpi { transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease); }
-  .panel:hover:not(:focus-within) { transform: translateY(-2px); box-shadow: var(--edge), var(--shadow-near), var(--shadow-far-hover); }
-  .kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow-far-hover); }
-}
+/* 2차 디자인 1단계-2: 카드 층 그림자(--edge·--shadow-*)와 호버 들림을 뺐다. 활성 종목 표식은 .watch[aria-current] 의 inset 2px 막대만 */
 
 /* ---------- 노치·홈 인디케이터(viewport-fit=cover): 가장자리 안전 영역만큼 안쪽으로 ---------- */
 @media (max-width: 860px) {

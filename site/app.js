@@ -671,49 +671,6 @@
     document.documentElement.classList.remove('theme-switching');
   });
 
-  // 3D 1단계-1 히어로 tilt — 포인터 위치를 따라 최대 3° 기울임. 마우스류(hover+fine)이고 모션 줄이기가 아닐 때만 리스너를 달고, 설정이 바뀌면 해제·재부착한다.
-  // pointermove 는 rAF 로 묶어 프레임당 한 번만 --rx/--ry 를 쓴다. data-tilt="move"(transition 없음) / "rest"(나가면 --t-base 로 원위치)
-  const TILT_MAX = 3;
-  const tiltFine = window.matchMedia('(hover: hover) and (pointer: fine)');
-  const tilt = (() => {
-    const hero = $('hero');
-    let on = false, raf = 0, px = 0, py = 0;
-    const apply = () => {
-      raf = 0;
-      const r = hero.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      const nx = Math.max(-1, Math.min(1, ((px - r.left) / r.width) * 2 - 1));
-      const ny = Math.max(-1, Math.min(1, ((py - r.top) / r.height) * 2 - 1));
-      hero.style.setProperty('--ry', (nx * TILT_MAX).toFixed(2) + 'deg');
-      hero.style.setProperty('--rx', (-ny * TILT_MAX).toFixed(2) + 'deg');
-    };
-    const move = (e) => {
-      px = e.clientX; py = e.clientY;
-      hero.dataset.tilt = 'move';
-      if (!raf) raf = requestAnimationFrame(apply);
-    };
-    const reset = () => {
-      if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      hero.dataset.tilt = 'rest';
-      hero.style.setProperty('--rx', '0deg');
-      hero.style.setProperty('--ry', '0deg');
-    };
-    return function sync() {
-      const want = tiltFine.matches && !RM.matches;
-      if (want === on) return;
-      on = want;
-      if (want) { hero.addEventListener('pointermove', move); hero.addEventListener('pointerleave', reset); }
-      else {
-        hero.removeEventListener('pointermove', move); hero.removeEventListener('pointerleave', reset);
-        if (raf) { cancelAnimationFrame(raf); raf = 0; }
-        delete hero.dataset.tilt;
-        hero.style.removeProperty('--rx'); hero.style.removeProperty('--ry');
-      }
-    };
-  })();
-  tilt();
-  RM.addEventListener('change', tilt);
-  tiltFine.addEventListener('change', tilt);
 
   function kpi(label, value, sub, opts = {}) {
     const valueNode = el('div', opts.id ? { class: 'kpi-value', 'data-kpi': opts.id } : { class: 'kpi-value' }, value);
