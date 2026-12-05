@@ -169,6 +169,19 @@ push하면 바로 배포가 돌고, 기다리기 싫으면 Actions 탭의 "사�
   이 소스는 이용 조건이 명시돼 있지 않으므로 개인적·비상업 용도로만 쓰고, 받은 데이터는 저장소에 올리지 않아요.
   최근 약 3000거래일(약 12년)까지만 주고 액면분할만 반영하므로, 배당 반영 값은 종가와 같아요.
 
+## 의존성 고정과 갱신
+
+배포는 `requirements.lock`(버전과 해시를 모두 고정)으로 설치하고, 워크플로의 액션도 태그 대신 커밋 해시로 고정해요.
+패키지가 바꿔치기되거나 갑자기 새 버전이 나와도 배포가 깨지지 않게요. 로컬 개발은 `requirements.txt`로 설치해도 돼요.
+
+한 달에 한 번쯤 갱신해요(마지막 갱신 2026-12-05):
+
+    python -m pip install pip-tools
+    python -m piptools compile --generate-hashes --strip-extras --output-file requirements.lock requirements.txt
+
+그다음 테스트를 돌려 보고 커밋하면 다음 배포부터 새 버전으로 설치돼요. 액션은 각 저장소의 최신 태그가 가리키는 커밋 해시로
+`.github/workflows/deploy.yml`의 `uses:` 줄을 바꾸고 옆 주석의 버전도 맞춰요.
+
 ## 테스트
 
 ```

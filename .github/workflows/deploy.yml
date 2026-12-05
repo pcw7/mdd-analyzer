@@ -24,14 +24,15 @@ jobs:
       contents: read
       actions: write # 아래 "예약 실행 유지" 단계가 워크플로를 다시 켜는 데 필요
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: requirements.lock
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -40,7 +41,8 @@ jobs:
         run: sudo apt-get install -y fonts-nanum
 
       - name: 패키지 설치
-        run: pip install -r requirements.txt
+        # 잠금 파일(버전·해시 고정)로 설치한다. 갱신 방법은 README "의존성 고정과 갱신"
+        run: pip install --require-hashes -r requirements.lock
 
       - name: 테스트
         run: |
@@ -68,7 +70,7 @@ jobs:
           curl -fsSL -H 'cache-control: no-cache' "https://$owner.github.io/$repo/data/index.json" -o prev/index.json \
             || echo "이전 index.json 을 받지 못했어요 — 알림은 건너뜁니다"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: alert-input
           path: |
@@ -85,9 +87,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/deploy.yml/enable"
 
-      - uses: actions/configure-pages@v6
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
 
@@ -103,7 +105,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   alerts:
     # 배포가 끝난 뒤에만 보낸다. 전에는 배포 앞에서 보내서, 배포가 실패하면 다음 실행이 같은 알림을 되풀이했다.
@@ -113,13 +115,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: alert-input
 
