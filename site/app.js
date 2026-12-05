@@ -331,6 +331,7 @@
     renderChart(view, cur, thresholds, buy);
     const ladderRows = renderLadder(view, cur, base, buy);
     renderEpisodes(view, ladderRows);
+    renderSimulation(view, cur, thresholds, buy);
     renderYearly(view, cur);
     markWatch();
     updateScrollHints();
@@ -808,6 +809,123 @@
       item('저점→회복 평균', days(st.avg_recovery_days)));
   }
 
+  /* ---------- 분할매수 시뮬레이션 ---------- */
+
+  const LADDER_KEY = 'mdd.ladder';
+  const ladderState = { budgetTouched: false, defaultCur: null };
+
+  function loadLadderInputs() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LADDER_KEY) || 'null');
+      if (!saved) return;
+      if (Number.isFinite(saved.budget) && saved.budget > 0) { $('ladder-budget').value = saved.budget; ladderState.budgetTouched = true; }
+      (saved.shares || []).slice(0, 4).forEach((v, i) => { if (Number.isFinite(v)) $(`ladder-s${i}`).value = v; });
+    } catch { /* 저장된 값이 깨졌으면 기본값을 써요 */ }
+  }
+
+  function saveLadderInputs() {
+    try {
+      const budget = Number($('ladder-budget').value);
+      localStorage.setItem(LADDER_KEY, JSON.stringify({
+        budget: ladderState.budgetTouched && budget > 0 ? budget : null,
+        shares: [0, 1, 2, 3].map((i) => Number($(`ladder-s${i}`).value) || 0),
+      }));
+    } catch { /* 저장 못 해도 괜찮아요 */ }
+  }
+
+  function fillNames(fills) {
+    const nums = fills.filter((f) => f.name.startsWith('기준')).map((f) => f.name.slice(2));
+    const out = nums.length ? [`기준${nums.join('·')}`] : [];
+    if (fills.some((f) => f.name === '저점매수')) out.push('저점매수');
+    return out.join('·') || '—';
+  }
+
+  function retCell(v) {
+    if (v == null) return el('td', { class: 'quiet', text: '—' });
+    return el('td', { class: v > 0.00049 ? 'gain' : v < -0.00049 ? 'loss' : null, text: signedPct(v) });
+  }
+
+  function retSpan(v) {
+    return el('span', { class: v > 0.00049 ? 'gain' : v < -0.00049 ? 'loss' : null, text: signedPct(v) });
+  }
+
+  function renderSimulation(view, cur, thresholds, buy) {
+    const msg = $('ladder-msg');
+    const stats = $('ladder-stats');
+    const table = $('ladder-table');
+    const now = $('ladder-now');
+    const defaultBudget = cur === 'KRW' ? 10000000 : 10000;
+    if (!ladderState.budgetTouched && ladderState.defaultCur !== cur) {
+      $('ladder-budget').value = defaultBudget;
+      ladderState.defaultCur = cur;
+    }
+    $('ladder-cur').textContent = cur || '';
+
+    const levels = [
+      ...thresholds.map((t) => ({ name: t.name, level: t.level })),
+      { name: '저점매수', level: buy ? buy.level / 100 : null },
+    ];
+    levels.forEach((l, i) => { $(`ladder-l${i}`).textContent = l.level == null ? l.name : `${l.name} ${pct(l.level, 0)}`; });
+
+    const reset = (text, error) => {
+      msg.textContent = text;
+      msg.classList.toggle('error', !!error);
+      stats.hidden = true;
+      stats.replaceChildren();
+      table.replaceChildren();
+      now.textContent = '';
+    };
+
+    const budget = Number($('ladder-budget').value);
+    const shares = [0, 1, 2, 3].map((i) => Math.max(0, Number($(`ladder-s${i}`).value) || 0));
+    const total = shares.reduce((a, b) => a + b, 0);
+    if (!(budget > 0)) return reset('투자금을 입력해 주세요.', true);
+    if (total > 100 + 1e-9) return reset(`비중 합이 ${total}%예요. 100%를 넘으면 계산할 수 없어요.`, true);
+
+    const plan = {
+      budget,
+      levels: levels
+        .map((l, i) => ({ name: l.name, level: l.level, share: shares[i] / 100 }))
+        .filter((l) => l.level != null && l.share > 0),
+    };
+    const sim = MDD.simulateLadder(view.series, view.episodes, plan, { minDepth: EPISODE_MIN_DEPTH, dcaMonths: 12 });
+    if (!sim.rows.length) return reset('하락장 기록이 없어요.');
+
+    msg.classList.remove('error');
+    msg.textContent = total < 100 - 1e-9 ? `남는 ${Number((100 - total).toFixed(2))}%는 현금으로 둔 것으로 계산해요.` : '';
+
+    const sm = sim.summary;
+    const minPct = pct(-EPISODE_MIN_DEPTH, 0).replace('%', '');
+    const item = (label, value) => el('div', {}, el('span', { class: 'mini-label', text: label }),
+      el('span', { class: 'mini-value' }, value));
+    stats.hidden = false;
+    if (!sm.filled) {
+      stats.replaceChildren(item(`${minPct}% 넘게 빠진 하락장`, `${sm.count}번`), item('체결', '기준에 닿은 하락장이 없어요'));
+    } else {
+      stats.replaceChildren(
+        item(`${minPct}% 넘게 빠진 하락장`, `${sm.count}번 중 ${sm.filled}번 체결`),
+        item('평균 수익률', ['분할 ', retSpan(sm.avg_ladder), ' / 일시 ', retSpan(sm.avg_lump), ' / 월적립 ', retSpan(sm.avg_dca)]),
+        item('분할이 이긴 횟수', `일시매수 ${sm.ladder_beats_lump}/${sm.filled} · 월적립 ${sm.ladder_beats_dca}/${sm.filled}`));
+    }
+
+    const head = el('thead', {}, el('tr', {},
+      ['고점일', '깊이', '체결', '평단', '투입액', '평가일', '분할매수', '일시매수', '월적립(12개월)'].map((h) => el('th', { text: h }))));
+    const body = el('tbody', {}, [...sim.rows].reverse().map((r) => el('tr', { class: r.recovered ? null : 'current' },
+      el('td', { text: fmtDay(r.peak_day) }),
+      el('td', { text: pct(r.depth) }),
+      el('td', { text: fillNames(r.fills) }),
+      el('td', { class: r.fills.length ? null : 'quiet', text: r.fills.length ? money(r.avg_price, cur) : '—' }),
+      el('td', { class: r.fills.length ? null : 'quiet', text: r.fills.length ? money(r.invested, cur) : '—' }),
+      el('td', { text: r.recovered ? fmtDay(r.eval_day) : `진행 중(${fmtDay(r.eval_day)})` }),
+      retCell(r.ladder_return), retCell(r.lump_return), retCell(r.dca_return))));
+    table.replaceChildren(head, body);
+
+    const ongoing = sim.rows.find((r) => !r.recovered && r.fills.length);
+    now.textContent = ongoing
+      ? `지금 진행 중인 하락에서는 ${fillNames(ongoing.fills)}가 체결돼 평단 ${money(ongoing.avg_price, cur)}, 현재 수익률 ${signedPct(ongoing.ladder_return)}예요.`
+      : '';
+  }
+
   function renderEpisodes(view, ladderRows) {
     const all = view.episodes.filter((e) => e.depth <= EPISODE_MIN_DEPTH + 1e-12).reverse();
     const mdd = view.summary.mdd;
@@ -1036,6 +1154,14 @@
       try { localStorage.setItem('mdd.chartMode', state.chartMode); } catch { /* 저장 못 해도 괜찮아요 */ }
       render();
     });
+    loadLadderInputs();
+    for (const id of ['ladder-budget', 'ladder-s0', 'ladder-s1', 'ladder-s2', 'ladder-s3']) {
+      $(id).addEventListener('input', () => {
+        if (id === 'ladder-budget') ladderState.budgetTouched = true;
+        saveLadderInputs();
+        render();
+      });
+    }
     $('episodes-more').addEventListener('click', () => {
       state.showAllEpisodes = !state.showAllEpisodes;
       render();

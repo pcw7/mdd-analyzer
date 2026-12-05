@@ -148,6 +148,26 @@
             </div>
           </section>
 
+          <section class="panel span-12" id="ladder">
+            <header class="panel-head">
+              <h2>분할매수 시뮬레이션</h2>
+              <span class="meta">기준가마다 돈을 나눠 두고 과거 하락장마다 샀다면</span>
+            </header>
+            <div class="ladder-inputs">
+              <label class="field">투자금 <input id="ladder-budget" type="number" min="1" step="any" inputmode="decimal"><span class="unit" id="ladder-cur"></span></label>
+              <label class="field"><span id="ladder-l0">기준1</span> <input id="ladder-s0" type="number" min="0" max="100" step="1" value="25"><span class="unit">%</span></label>
+              <label class="field"><span id="ladder-l1">기준2</span> <input id="ladder-s1" type="number" min="0" max="100" step="1" value="25"><span class="unit">%</span></label>
+              <label class="field"><span id="ladder-l2">기준3</span> <input id="ladder-s2" type="number" min="0" max="100" step="1" value="25"><span class="unit">%</span></label>
+              <label class="field"><span id="ladder-l3">저점매수</span> <input id="ladder-s3" type="number" min="0" max="100" step="1" value="25"><span class="unit">%</span></label>
+            </div>
+            <p class="panel-note ladder-msg" id="ladder-msg"></p>
+            <div class="mini-stats" id="ladder-stats" hidden></div>
+            <div class="scroll-hint"><div class="table-wrap"><table class="table" id="ladder-table"></table></div></div>
+            <p class="panel-note" id="ladder-now"></p>
+            <p class="panel-note ladder-foot">분할은 기준가에 닿은 첫날 종가로 그 몫을 사요. 일시는 첫 체결일에 투자금 전부를 사고, 월적립은 첫 체결일부터 12개월에 나눠 사요(회복 전에 끝나면 그때까지 쓴 돈만 계산해요). 평가는 회복일(진행 중이면 마지막 날) 종가 기준이고, 수수료·세금·배당은 빼요. 과거 기록으로 본 가정이고 미래를 보장하지 않아요. 기준가는 그때마다 바뀌는 값이라 실제로는 더 늦게 사거나 못 샀을 수 있어요.</p>
+          </section>
+
+
           <section class="panel span-6">
             <header class="panel-head">
               <h2>하락 사다리</h2>
@@ -188,6 +208,8 @@
               <dd>하락폭이 그 구간보다 얕았던 날의 비율이에요. 예를 들어 −70% 행이 90%면, 거래일의 90%는 −70%보다 덜 빠져 있었다는 뜻이에요.</dd>
               <dt>회복 필요 수익률</dt>
               <dd>떨어진 만큼 올라서는 게 아니라 더 올라야 원금이 돌아와요. 하락이 클수록 필요한 수익률은 훨씬 커져요. 예를 들어 −50%는 +100%, −75%는 +300%가 필요해요.</dd>
+              <dt>분할매수 시뮬레이션</dt>
+              <dd>기준가마다 돈을 나눠 두고 과거 하락장마다 그 계획대로 샀다면 수익률이 어땠는지 보여줘요. 일시매수·월적립과 비교하는 과거 기록이고 미래를 보장하지 않아요.</dd>
               <dt>저점매수 구간</dt>
               <dd>회복률이 기준을 처음 넘는 구간이에요. 기준은 ETF·지수 80%, 개별 종목 90%를 기본으로 써요.</dd>
               <dt>데이터</dt>
