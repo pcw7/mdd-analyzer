@@ -1172,16 +1172,29 @@
   // 접힌 본문은 hidden="until-found" 라 브라우저 찾기가 걸리면 beforematch 로 열린다
   const FOLD_MQ = window.matchMedia('(max-width: 860px)');
   const FOLD_KEYS = ['levels', 'ladder', 'dist', 'records'];
+  const FOLD_STORE = 'mdd.fold'; // 2단계-2: 사용자가 열고 닫은 상태를 기억(폰에서만 뜻이 있다)
+  function foldPrefs() { try { return JSON.parse(localStorage.getItem(FOLD_STORE) || '{}') || {}; } catch { return {}; } }
+  function prefFolded(key) { const v = foldPrefs()[key]; return v == null ? true : !!v; }
   function foldSum(key, text) { const n = $(`${key}-sum`); if (n) n.textContent = text || ''; }
   function isFolded(key) { const p = document.querySelector(`.panel[data-fold="${key}"]`); return !!p && p.classList.contains('folded'); }
-  function setFold(key, folded) {
+  function setFold(key, folded, remember) {
     const panel = document.querySelector(`.panel[data-fold="${key}"]`);
     if (!panel) return;
     const f = !!folded && FOLD_MQ.matches;
     panel.classList.toggle('folded', f);
     const body = $(`${key}-body`);
     if (f) body.setAttribute('hidden', 'until-found'); else body.removeAttribute('hidden');
-    panel.querySelector('.fold').setAttribute('aria-expanded', String(!f));
+    const btn = panel.querySelector('.fold');
+    btn.setAttribute('aria-expanded', String(!f));
+    btn.setAttribute('aria-label', f ? '펼치기' : '접기');
+    if (remember) { try { const p = foldPrefs(); p[key] = !!folded; localStorage.setItem(FOLD_STORE, JSON.stringify(p)); } catch { /* 저장 불가면 그냥 지나간다 */ } }
+    const all = $('fold-all');
+    if (all) all.textContent = FOLD_KEYS.some(isFolded) ? '모두 펼치기' : '모두 접기';
+  }
+  // 접힌 패널 안으로 가야 할 때(하단 탭·낙폭 자 눈금) 먼저 연다
+  function unfoldFor(target) {
+    const p = target && target.closest ? target.closest('.panel[data-fold]') : null;
+    if (p && p.classList.contains('folded')) setFold(p.dataset.fold, false, true);
   }
   function initFolds() {
     for (const key of FOLD_KEYS) {
@@ -1190,12 +1203,16 @@
       panel.querySelector('.panel-head').addEventListener('click', (e) => {
         if (!FOLD_MQ.matches) return;
         if (e.target.closest('.info, .plan-link, a, input, label')) return; // ⓘ·계획 링크는 제 할 일을
-        setFold(key, !isFolded(key));
+        setFold(key, !isFolded(key), true);
       });
       $(`${key}-body`).addEventListener('beforematch', () => setFold(key, false));
-      setFold(key, true);
+      setFold(key, prefFolded(key));
     }
-    FOLD_MQ.addEventListener('change', () => { for (const key of FOLD_KEYS) setFold(key, true); });
+    FOLD_MQ.addEventListener('change', () => { for (const key of FOLD_KEYS) setFold(key, prefFolded(key)); });
+    $('fold-all').addEventListener('click', () => {
+      const open = FOLD_KEYS.some(isFolded); // 하나라도 접혀 있으면 모두 펼치고, 아니면 모두 접는다
+      for (const key of FOLD_KEYS) setFold(key, !open, true);
+    });
   }
 
   // 모바일 하단 탭: 누르면 해당 섹션으로 스크롤, 화면에 보이는 섹션의 탭을 진하게
@@ -1218,7 +1235,9 @@
       a.addEventListener('click', (e) => {
         e.preventDefault();
         const t = document.querySelector(a.getAttribute('href'));
-        if (t) t.scrollIntoView({ behavior: RM.matches ? 'auto' : 'smooth', block: 'start' });
+        if (!t) return;
+        unfoldFor(t);
+        t.scrollIntoView({ behavior: RM.matches ? 'auto' : 'smooth', block: 'start' });
       });
     }
   }
@@ -2411,6 +2430,7 @@
       if (!b) return;
       const rows = document.querySelectorAll('#levels-panel .level');
       const row = rows[Number(b.dataset.row)] || null;
+      unfoldFor($('levels-panel'));
       $('levels-panel').scrollIntoView({ behavior: RM.matches ? 'auto' : 'smooth', block: 'start' });
       if (row) { row.classList.remove('is-flash'); void row.offsetWidth; row.classList.add('is-flash'); }
     });
