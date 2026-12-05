@@ -98,11 +98,57 @@
 
   // 실패했을 때: 이전 종목의 결과를 숨기고 제목에 오류 상태를 보여 준다
   function showFailure(title) {
+    skelClear(true);
     $('result').hidden = true;
     $('name').textContent = title;
     $('finding').replaceChildren();
     $('symbol-meta').textContent = '';
     document.title = `${title} · MDD 분석기`;
+  }
+
+  /* ---------- 첫 로드 스켈레톤 ----------
+     500ms 안에 데이터가 오면 보이지 않고, 보였다면 최소 300ms 유지한다. 종목 전환 때는 쓰지 않는다(이전 화면 흐림 사용). */
+  const skel = { timer: 0, shownAt: 0 };
+
+  function skelBegin() {
+    if (state.raw || skel.timer || skel.shownAt) return;
+    skel.timer = setTimeout(() => {
+      skel.timer = 0;
+      if (state.raw) return;
+      skel.shownAt = Date.now();
+      document.body.classList.add('skel');
+      const blk = (cls, w) => el('span', { class: `sk ${cls}`, style: { width: w } });
+      if (!$('watchlist').childElementCount) {
+        $('watchlist').replaceChildren(...['70%', '55%', '64%', '48%', '60%', '52%', '66%', '58%'].map((w) =>
+          el('div', { class: 'watch sk-row', 'aria-hidden': 'true' }, blk('sk-line', w), blk('sk-line', '28px'))));
+      }
+      if (!$('kpis').childElementCount) {
+        $('kpis').replaceChildren(...['72%', '55%', '60%', '50%', '58%'].map((w, i) =>
+          el('div', { class: i ? 'kpi' : 'kpi lead', 'aria-hidden': 'true' },
+            el('div', { class: 'kpi-label' }, blk('sk-label', '45%')),
+            el('div', { class: 'kpi-value' }, blk('sk-value', w)),
+            el('div', { class: 'kpi-sub' }, ...Array.from({ length: i ? 3 : 2 }, (_, n) => blk('sk-label', n === 0 ? '90%' : '65%'))))));
+      }
+      $('result').hidden = false;
+    }, 500);
+  }
+
+  // 스켈레톤이 보이고 있었다면 최소 유지 시간(300ms)이 찰 때까지 기다린다
+  async function skelHold() {
+    clearTimeout(skel.timer);
+    skel.timer = 0;
+    if (!skel.shownAt) return;
+    const wait = skel.shownAt + 300 - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  }
+
+  function skelClear(hideResult) {
+    clearTimeout(skel.timer);
+    skel.timer = 0;
+    if (!skel.shownAt) return;
+    skel.shownAt = 0;
+    document.body.classList.remove('skel');
+    if (hideResult) { $('kpis').replaceChildren(); $('result').hidden = true; }
   }
 
   /* ---------- 데이터 불러오기 ---------- */
@@ -201,6 +247,8 @@
       const raw = await getPrices(q);
       const fx = await getFx(raw.currency);
       if (my !== state.req) return false;
+      await skelHold();
+      if (my !== state.req) return false;
 
       const hadPrev = !!state.raw;
       state.raw = raw;
@@ -235,6 +283,7 @@
       setStatus(err.message, 'error');
       return false;
     } finally {
+      if (my === state.req) skelClear(false);
       if (my === state.req && !deferredDone) {
         document.body.classList.remove('loading');
         $('result').removeAttribute('aria-busy');
@@ -1640,13 +1689,17 @@
     state.preset = $('start').value || $('end').value ? null : 0;
     markPreset();
 
+    skelBegin();
     try {
       await loadCatalog();
     } catch (err) {
+      skelClear(true);
+      $('watchlist').replaceChildren();
       $('name').textContent = 'MDD 분석기';
       setStatus(err.message, 'error');
       return;
     }
+    await skelHold(); // 사이드바 스켈레톤도 보였다면 최소 시간 유지
     updateDataInfo();
     renderWatchlist();
     await loadCompare(p.get('compare'));

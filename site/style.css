@@ -429,3 +429,33 @@ tr.buy .meter > span { background: var(--accent); }
   background: var(--surface); color: var(--text); font: inherit;
 }
 .compare-box [hidden] { display: none; }
+
+/* ---------- 스켈레톤(첫 로드만): 실제 요소와 같은 박스 안을 --raised 블록으로 채운다 ---------- */
+.sk {
+  display: block; border-radius: var(--radius); background-color: var(--raised);
+  background-image: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--surface) 55%, transparent) 50%, transparent 100%);
+  background-size: 200% 100%; animation: sk-shimmer 1.2s linear infinite;
+}
+@keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.sk-label { height: 12px; margin: 0 0 4px; }
+.sk-value { height: 28px; margin: 3px 0; }
+.kpi.lead .sk-value { height: 36px; margin: 3px 0; }
+.sk-line { height: 12px; }
+.sk-row { pointer-events: none; }
+body.skel #result { opacity: 1; }
+body.skel #finding, body.skel #symbol-meta { border-radius: var(--radius); background: var(--raised); }
+body.skel #finding { width: 45%; height: 22px; }
+body.skel #symbol-meta { width: 30%; height: 16px; }
+body.skel #result .grid > :not(.chart-panel):not(.levels-panel) { display: none; }
+body.skel #result .panel { pointer-events: none; }
+body.skel .chart-box::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); background-color: var(--raised); background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent); background-size: 200% 100%; animation: sk-shimmer 1.2s linear infinite; }
+body.skel .level-price { width: 72px; height: 18px; margin: 3px 0; border-radius: var(--radius-control); background-color: var(--raised); background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent); background-size: 200% 100%; animation: sk-shimmer 1.2s linear infinite; }
+body.skel .level-sub { width: 60%; height: 28px; margin: 8px 0 2px; border-radius: var(--radius-control); background-color: var(--raised); }
+@media (max-width: 860px) { .sk-value { height: 24px; } .kpi.lead .sk-value { height: 32px; } }
+@media (prefers-reduced-motion: reduce) {
+  .sk, body.skel .chart-box::after, body.skel .level-price { animation: none; background-image: none; }
+}
+body.skel .title-text::after { content: ""; display: block; height: 32px; } /* 링크 복사 버튼 자리 */
+.kpi-label:has(> .sk), .kpi-value:has(> .sk), .kpi-sub:has(> .sk) { display: flow-root; } /* 블록 마진이 부모 밖으로 새지 않게 */
+body.skel #base-hint { min-height: 32px; }
+body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); } /* 안내는 유지하되 자리는 차지하지 않게 */
