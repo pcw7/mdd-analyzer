@@ -354,8 +354,51 @@
     return rows.find((r) => r.cum_pct >= base - 1e-12) || null;
   }
 
+  // 하락의 지형 격자: 연도(행) x ISO 주차 1~53 또는 월 1~12(열). 셀은 그 칸의 가장 깊은 하락 { v, d } 또는 null.
+  // ISO 주차: 그 주 목요일이 속한 해가 ISO 연도, 목요일의 해 안 순번(1일=0)/7 + 1 이 주차(ISO 8601).
+  function terrainGrid(days, dd, opts) {
+    const step = opts && opts.step === 'month' ? 'month' : 'week';
+    const cols = step === 'month' ? 12 : 53;
+    const n = Math.min(days ? days.length : 0, dd ? dd.length : 0);
+    if (!n) return { step, years: [], cols, cells: [], min: 0, minCell: null };
+    const ys = new Array(n), cs = new Array(n);
+    let y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const d = days[i];
+      let y, c;
+      if (step === 'month') {
+        const t = new Date(d * DAY_MS);
+        y = t.getUTCFullYear(); c = t.getUTCMonth();
+      } else {
+        const thu = d - (((d + 3) % 7) + 7) % 7 + 3; // 월요일=0 으로 본 그 주 목요일
+        y = new Date(thu * DAY_MS).getUTCFullYear();
+        c = Math.floor((thu - Date.UTC(y, 0, 1) / DAY_MS) / 7);
+      }
+      ys[i] = y; cs[i] = c;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    const years = [];
+    const cells = [];
+    for (let y = y0; y <= y1; y++) { years.push(y); cells.push(new Array(cols).fill(null)); }
+    let min = 0, minCell = null;
+    for (let i = 0; i < n; i++) {
+      const v = dd[i];
+      if (!Number.isFinite(v)) continue;
+      const row = cells[ys[i] - y0], cur = row[cs[i]];
+      if (!cur || v < cur.v) row[cs[i]] = { v, d: days[i] };
+    }
+    for (let r = 0; r < cells.length; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cell = cells[r][c];
+        if (cell && (!minCell || cell.v < min)) { min = cell.v; minCell = { year: years[r], col: c, d: cell.d, v: cell.v }; }
+      }
+    }
+    return { step, years, cols, cells, min, minCell };
+  }
+
   return {
-    LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
+    LEVELS, EPS, terrainGrid, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
     analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder,
   };
 });

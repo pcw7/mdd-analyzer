@@ -376,3 +376,52 @@ test('분할매수 시뮬레이션: 기준에 닿지 않은 깊은 구간은 수
   assert.equal(rows[0].avg_price, null);
   assert.equal(summary.filled, 0);
 });
+
+// ---- terrainGrid ----
+test('terrainGrid: 연도 범위는 연속이고 cols 는 53(주)/12(월)', () => {
+  const days = [day('2019-03-04'), day('2022-07-01')];
+  const g = MDD.terrainGrid(days, [-0.1, -0.2]);
+  assert.deepEqual(g.years, [2019, 2020, 2021, 2022]);
+  assert.equal(g.cols, 53);
+  assert.equal(g.cells.length, 4);
+  assert.ok(g.cells.every((r) => r.length === 53));
+  assert.equal(MDD.terrainGrid(days, [-0.1, -0.2], { step: 'month' }).cols, 12);
+});
+
+test('terrainGrid: ISO 주차 경계', () => {
+  const days = [day('2020-12-31'), day('2021-01-01'), day('2024-12-30')];
+  const g = MDD.terrainGrid(days, [-0.1, -0.3, -0.2]);
+  const r20 = g.years.indexOf(2020), r25 = g.years.indexOf(2025);
+  assert.equal(g.cells[r20][52].v, -0.3); // 2020년 53주차에 둘 다 들어가 최솟값
+  assert.equal(g.cells[r20][52].d, day('2021-01-01'));
+  assert.equal(g.cells[r25][0].v, -0.2); // 2024-12-30 은 2025년 1주차
+});
+
+test('terrainGrid: 빈 주는 null, 값 있는 주는 최솟값과 날짜', () => {
+  const days = [day('2023-01-02'), day('2023-01-04'), day('2023-01-20')];
+  const g = MDD.terrainGrid(days, [-0.05, -0.15, -0.1]);
+  assert.deepEqual(g.cells[0][0], { v: -0.15, d: day('2023-01-04') });
+  assert.equal(g.cells[0][1], null);
+  assert.deepEqual(g.cells[0][2], { v: -0.1, d: day('2023-01-20') });
+  assert.equal(g.min, -0.15);
+  assert.deepEqual(g.minCell, { year: 2023, col: 0, d: day('2023-01-04'), v: -0.15 });
+});
+
+test('terrainGrid: 월 격자', () => {
+  const days = [day('2023-01-31'), day('2023-02-01'), day('2023-02-15')];
+  const g = MDD.terrainGrid(days, [-0.1, -0.2, -0.3], { step: 'month' });
+  assert.equal(g.step, 'month');
+  assert.equal(g.cells[0][0].v, -0.1);
+  assert.deepEqual(g.cells[0][1], { v: -0.3, d: day('2023-02-15') });
+  assert.equal(g.cells[0][2], null);
+});
+
+test('terrainGrid: 빈 입력과 9000점 성능', () => {
+  const e = MDD.terrainGrid([], []);
+  assert.deepEqual([e.years, e.cells, e.min, e.minCell], [[], [], 0, null]);
+  const s = day('2000-01-03'), days = [], dd = [];
+  for (let i = 0; i < 9000; i++) { days.push(s + i); dd.push(-((i * 7) % 50) / 100); }
+  const t0 = performance.now();
+  MDD.terrainGrid(days, dd);
+  assert.ok(performance.now() - t0 < 100) // 느린 CI 러너를 감안한 여유 상한;
+});
