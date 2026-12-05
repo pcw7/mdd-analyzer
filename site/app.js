@@ -711,6 +711,8 @@
     numNode.textContent = pct(dd);
     numNode.setAttribute('data-value', numNode.textContent);
     countUp(numNode, 'current', { value: dd, fmt: (v) => pct(v) }, cur);
+    $('mini-name').textContent = state.raw.label || state.raw.name;
+    $('mini-dd').textContent = pct(dd);
     $('hero-sub').textContent = `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}${s.recover_needed > 0 ? ` · 회복까지 ${recoverText(s.recover_needed)}` : ''}`;
     // 등락 한 쌍(2차 3단계-2): 현재가와 최고가 대비 금액(±%). 증권 앱 관습대로 한국식 색은 숫자에만
     const pair = $('hero-pair');
@@ -2337,6 +2339,14 @@
       if (row) { row.classList.remove('is-flash'); void row.offsetWidth; row.classList.add('is-flash'); }
     });
     window.addEventListener('resize', () => requestAnimationFrame(layoutRuler));
+    // 미니 히어로: 히어로의 아래 끝이 상단 바(52px) 위로 올라가면 켠다. 폰에서만 보이는 바라 데스크톱에서는 효과 없음
+    if ('IntersectionObserver' in window) {
+      const bar = document.querySelector('.phonebar');
+      new IntersectionObserver(([en]) => {
+        bar.classList.toggle('mini', !en.isIntersecting && en.boundingClientRect.bottom < 60 && !$('result').hidden);
+      }, { rootMargin: '-52px 0px 0px 0px', threshold: 0 }).observe($('hero'));
+      $('phonebar-mini').addEventListener('click', () => window.scrollTo({ top: 0, behavior: RM.matches ? 'auto' : 'smooth' }));
+    }
     $('episodes').addEventListener('click', (e) => { const tr = rowOf(e); if (tr) go(tr); });
     $('episodes').addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;

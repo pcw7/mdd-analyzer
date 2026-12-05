@@ -758,3 +758,12 @@ body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padd
 .filters .dates { display: none; }
 body.dates-open .filters .dates { display: flex; }
 @media (pointer: coarse) { .period { height: 36px; } }
+
+/* ---------- 미니 히어로 (2차 디자인 6단계-1, 폰) ----------
+   히어로가 상단 바 아래로 사라지면(.phonebar.mini) 브랜드 이름 자리에 종목명 + 고점 대비 숫자. 토스·네이버의 붙는 머리와 같은 관습 */
+.phonebar-mini { display: none; align-items: baseline; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.phonebar.mini .brand-name { display: none; }
+.phonebar.mini .phonebar-mini { display: inline-flex; }
+.mini-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+.mini-dd { flex: none; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.phonebar-mini:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; border-radius: 4px; }
