@@ -417,3 +417,19 @@ test('afterLevel: 기준에 닿은 뒤 저점까지 더 빠진 폭 — 회복된
   assert.equal(MDD.afterLevel(eps, -0.6), null);
   assert.equal(MDD.afterLevel([], -0.1), null);
 });
+
+test('similarEpisodes: 지금만큼 빠졌다가 회복한 하락장의 고점 회복 기간 중앙값·최장', () => {
+  const eps = [
+    { depth: -0.3, recovered: true, calendar_days: 400 }, { depth: -0.25, recovered: true, calendar_days: 100 },
+    { depth: -0.2, recovered: true, calendar_days: 50 }, { depth: -0.5, recovered: true, calendar_days: 900 },
+    { depth: -0.6, recovered: false, calendar_days: 30 },
+  ];
+  const s = MDD.similarEpisodes(eps, -0.22);
+  assert.equal(s.count, 3);
+  assert.equal(s.median_days, 400);
+  assert.equal(s.max_days, 900);
+  const two = MDD.similarEpisodes(eps, -0.3);
+  assert.equal(two.count, 2);
+  assert.equal(two.median_days, 650);
+  assert.deepEqual(MDD.similarEpisodes(eps, -0.9), { count: 0, median_days: null, max_days: null });
+});

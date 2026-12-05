@@ -1729,6 +1729,11 @@
     let text;
     if (r && r.depth_rank != null) {
       text = `지금 하락(저점 ${pct(r.current.depth)} · ${span(r.current.calendar_days)}째)은 ${minPct}% 넘게 빠진 과거 ${r.count}번 중 깊이 ${r.depth_rank}번째, 기간 ${r.length_rank}번째예요.`;
+      // 지금만큼 빠졌던 과거 하락장이 고점 회복까지 걸린 기간 — "얼마나 더 기다리나"의 참고값. 예측이 아니라 기록
+      const sim = MDD.similarEpisodes(episodes, r.current.depth);
+      text += sim.count
+        ? ` 지금만큼 빠졌던 과거 ${sim.count}번은 고점 회복까지 중앙값 ${span(sim.median_days)}, 최장 ${span(sim.max_days)} 걸렸어요.`
+        : ' 지금만큼 빠졌다가 회복한 하락장은 아직 없어요.';
     } else if (r) {
       text = `지금은 ${pct(r.current.depth)} 빠진 상태예요. ${minPct}% 넘게 빠진 하락장은 ${r.count ? `과거 ${r.count}번 있었어요.` : '아직 없었어요.'}`;
     } else if (pastDeep) {

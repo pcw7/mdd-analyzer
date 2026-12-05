@@ -255,6 +255,18 @@
     return { count, last_day: last };
   }
 
+  // 지금만큼(depth 이하로) 빠졌다가 회복한 과거 하락장들이 고점 회복까지 걸린 달력일의 중앙값·최장. 예측이 아니라 과거 기록이다
+  function similarEpisodes(episodes, depth) {
+    const days = (episodes || []).filter((e) => e.recovered && e.depth <= depth + EPS).map((e) => e.calendar_days).sort((a, b) => a - b);
+    if (!days.length) return { count: 0, median_days: null, max_days: null };
+    const mid = days.length >> 1;
+    return {
+      count: days.length,
+      median_days: days.length % 2 ? days[mid] : (days[mid - 1] + days[mid]) / 2,
+      max_days: days[days.length - 1],
+    };
+  }
+
   // 기준(level, 예: -0.2)에 닿은 뒤 그 하락장의 최종 저점까지 더 빠진 폭. 회복이 끝난 하락장만 센다(진행 중인 것은 저점을 모르니까).
   // 폭은 기준가 대비 저점가의 등락률((1+depth)/(1+level)-1, 0 이하). 닿은 하락장이 없으면 null. floor 는 0.5% 안에서 멈춘 횟수
   function afterLevel(episodes, level) {
@@ -389,6 +401,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes,
   };
 });
