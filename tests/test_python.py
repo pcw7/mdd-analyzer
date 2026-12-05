@@ -47,13 +47,48 @@ def test_candidates(query, expected):
     assert data.candidates(query) == expected
 
 
-def test_load_treats_yfinance_key_error_as_not_found(monkeypatch):
+def test_load_reraises_lookup_error_so_caller_can_retry(monkeypatch):
+    # 야후가 잠시 이상한 응답을 주면 KeyError 같은 조회 오류가 난다. 이를 "없는 종목"으로 보면
+    # 재시도를 건너뛰므로, 후보를 다 써도 오류뿐이면 NotFound가 아닌 오류를 올려보낸다.
     def broken(symbol):
         raise KeyError("tradingPeriods")
 
     monkeypatch.setattr(data, "_download", broken)
-    with pytest.raises(data.NotFound):
+    with pytest.raises(RuntimeError, match="ZZZZQ"):
         data.load("ZZZZQ")
+
+
+def test_load_skips_lookup_error_when_another_candidate_has_data(monkeypatch):
+    df = frame([1.0, 2.0])
+
+    def download(symbol):
+        if symbol.endswith(".KS"):
+            raise KeyError("tradingPeriods")
+        return df, {"currency": "KRW"}
+
+    monkeypatch.setattr(data, "_download", download)
+    symbol, _, _ = data.load("247540")
+    assert symbol == "247540.KQ"
+
+
+def test_download_does_not_cache_empty_result(monkeypatch):
+    calls = {"n": 0}
+
+    class FakeTicker:
+        history_metadata = {}
+
+        def __init__(self, symbol):
+            pass
+
+        def history(self, **kwargs):
+            calls["n"] += 1
+            return pd.DataFrame()
+
+    monkeypatch.setattr(data.yf, "Ticker", FakeTicker)
+    data._cache.clear()
+    assert data._download("EMPTY1")[0] is None
+    assert data._download("EMPTY1")[0] is None
+    assert calls["n"] == 2  # 빈 응답은 캐시하지 않으므로 두 번 다 요청한다
 
 
 def test_load_falls_back_to_kosdaq(monkeypatch):

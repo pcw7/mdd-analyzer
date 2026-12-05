@@ -31,8 +31,9 @@ ALIASES = {
 # 국내 종목코드: 숫자 6자리, 또는 숫자로 시작하는 6자리 영숫자(신규 ETF 등)
 KR_CODE = re.compile(r"^[0-9][0-9A-Z]{5}$")
 
-# 없는 코드면 yfinance가 빈 표 대신 이런 오류를 낼 때가 있다.
-# (네트워크 오류는 그대로 올려보내서 따로 알려준다.)
+# 없는 코드면 yfinance가 빈 표 대신 이런 오류를 낼 때가 있다. 다만 야후가 잠시 이상한 응답(429, 비JSON)을
+# 줄 때도 같은 오류가 나오므로, 후보를 하나라도 더 볼 수 있으면 넘어가고 끝까지 오류뿐이면 그대로 올려보낸다.
+# (그래야 호출한 쪽이 "없는 종목"이 아니라 일시 장애로 보고 다시 시도한다.)
 LOOKUP_ERRORS = (KeyError, ValueError, TypeError, IndexError)
 
 CACHE_TTL = 15 * 60  # 초
@@ -92,8 +93,10 @@ def _download(symbol: str) -> tuple[pd.DataFrame | None, dict]:
         if df.empty:
             df = None
 
-    with _lock:
-        _cache[symbol] = (time.time(), df, meta)
+    # 빈 응답은 캐시하지 않는다. 일시 장애였다면 다음 요청에서 바로 다시 받을 수 있게.
+    if df is not None:
+        with _lock:
+            _cache[symbol] = (time.time(), df, meta)
     return df, meta
 
 
@@ -102,13 +105,17 @@ def load(query: str) -> tuple[str, pd.DataFrame, dict]:
     tried = candidates(query)
     if not tried:
         raise NotFound("종목코드를 입력해 주세요.")
+    last_error: Exception | None = None
     for symbol in tried:
         try:
             df, meta = _download(symbol)
-        except LOOKUP_ERRORS:
+        except LOOKUP_ERRORS as exc:
+            last_error = exc
             continue
         if df is not None:
             return symbol, df, meta
+    if last_error is not None:
+        raise RuntimeError(f"'{query.strip()}' 조회 중 오류: {last_error!r}") from last_error
     raise NotFound(f"'{query.strip()}' 종목을 찾지 못했어요. 코드를 다시 확인해 주세요.")
 
 
