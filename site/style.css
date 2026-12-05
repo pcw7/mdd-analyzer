@@ -716,3 +716,15 @@ body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padd
   .sidebar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
   .tabbar { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 }
+
+/* ---------- 터치 화면: 누를 수 있는 것은 최소 40px. 작은 아이콘·체크박스는 보이는 크기는 두고 누르는 영역만 44px ---------- */
+@media (pointer: coarse) {
+  :root { --control-height: 40px; }
+  .filters { --control-height: 40px; }
+  .segmented button, .btn, .mini-btn, .sheet-close, .card-link, .watch-edit, .level-copy, .phonebar .btn { min-height: 40px; }
+  .watch-btn { width: 40px; height: 40px; }
+  .level-name input, .panel-foot input, .ladder-inputs input, #q, #compare-input, select { min-height: 40px; }
+  .info { position: relative; }
+  .info::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+  .check { min-height: 44px; }
+}
