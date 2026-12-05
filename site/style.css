@@ -91,7 +91,9 @@
 *, *::before, *::after { box-sizing: border-box; }
 /* 3차 6단계 CLS: 히어로 큰 숫자(LCP 요소)의 글꼴은 자체 호스팅 + preload — Google Fonts 보다 데이터가 먼저 오면 숫자가 시스템 글꼴로 그려졌다가
    바뀌며 0.1 가까운 이동이 났다. 공유 카드와 같은 Geist 700 부분집합(라틴·숫자·기호 19KB, OFL). 이름을 따로 두어 Google 의 Geist 와 겹치지 않게 */
-@font-face { font-family: "Geist Hero"; src: url("fonts/Geist-700.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+/* 사이트 글자만 담은 부분집합(scripts/build_fonts.py 가 Google Fonts 에서 받아 둔다, 굵기 가변 400~700, OFL). index.html 이 preload 한다(3차 폰 성능) */
+@font-face { font-family: "Geist"; src: url("fonts/Geist-sub.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Noto Sans KR"; src: url("fonts/NotoSansKR-sub.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
 html, body { margin: 0; }
 body {
   background: var(--ground);
@@ -195,7 +197,7 @@ button, input { font: inherit; color: inherit; }
 .chip--below { background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--text); }
 .hero-now { min-width: 0; min-height: 188px; } /* 3차 6단계 CLS: 스켈레톤(28px)에서 실제(188px)로 자라며 아래가 밀리지 않게. 폰은 174px */
 .hero-label { color: var(--muted); font-size: var(--fs-small); line-height: 16px; }
-.hero-num { font-family: "Geist Hero", var(--font); margin-top: var(--space-1); font-size: 56px; line-height: 62px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: normal; white-space: nowrap; }
+.hero-num { font-family: var(--font); margin-top: var(--space-1); font-size: 56px; line-height: 62px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: normal; white-space: nowrap; }
 .hero-num.counting { font-variant-numeric: tabular-nums; }
 .hero-pair { margin-top: 2px; font-size: 15px; line-height: 20px; color: var(--text); font-variant-numeric: tabular-nums; } /* 등락 한 쌍(2차 3단계-2): 현재가 · 최고가보다 −금액(−%) */
 .hero-pair .loss { color: var(--negative); font-weight: 500; }

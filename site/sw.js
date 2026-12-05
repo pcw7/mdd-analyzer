@@ -7,11 +7,10 @@
 const VERSION = 'dev';
 const CACHE = `mdd-${VERSION}`;
 const CHART_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const SHELL = [
   './', 'index.html', 'app.js', 'mdd.js', 'format.js', 'mode.js', 'style.css', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/icon.svg', 'icons/favicon-32.png',
-  'fonts/Geist-700.ttf', 'data/index.json', CHART_CDN,
+  'fonts/Geist-sub.woff2', 'fonts/NotoSansKR-sub.woff2', 'data/index.json', CHART_CDN,
 ];
 
 self.addEventListener('install', (event) => {
@@ -78,11 +77,12 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) {
-    if (req.url === CHART_CDN || FONT_HOSTS.includes(url.hostname)) event.respondWith(cacheFirst(req));
+    if (req.url === CHART_CDN) event.respondWith(cacheFirst(req));
     return;
   }
   const scopePath = (rel) => new URL(rel, self.registration.scope).pathname;
   if (url.pathname.startsWith(scopePath('s/'))) return;
-  if (url.pathname.startsWith(scopePath('data/'))) event.respondWith(staleWhileRevalidate(event, req));
+  if (url.pathname.startsWith(scopePath('fonts/'))) event.respondWith(cacheFirst(req)); // 글꼴은 바뀌지 않는다(바뀌면 배포가 SW 버전을 올려 셸을 다시 담는다)
+  else if (url.pathname.startsWith(scopePath('data/'))) event.respondWith(staleWhileRevalidate(event, req));
   else event.respondWith(networkFirst(req));
 });

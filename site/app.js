@@ -374,21 +374,19 @@
   }
 
   // 3차 폰 성능: 첫 그림은 글꼴이 온 뒤에 한 번만 그린다. 데이터가 미리받기로 글꼴보다 먼저 오면 시스템 글꼴로 그려진 뒤 글꼴이 바뀌면서
-  // 글자 폭이 달라 줄이 밀리고(CLS) 화면 전체가 다시 레이아웃된다. 글꼴 CSS 도착(index.html 의 __fontCssReady) → 글꼴 파일(사이트 글자만 담은
-  // 부분집합, 가족마다 한 파일)까지 기다리되, CSS 1.5초 · 글꼴 2초를 넘기지 않는다. 두 번째 방문부터는 캐시에서 바로 온다.
+  // 글자 폭이 달라 줄이 밀리고(CLS) 화면 전체가 다시 레이아웃된다. 글꼴 파일(사이트 글자만 담은 부분집합 2개, 같은 origin, index.html 이 preload)
+  // 까지 기다리되 2초를 넘기지 않는다. 두 번째 방문부터는 캐시에서 바로 온다.
   // 기다리는 동안 보일 게 없으면(데이터가 스켈레톤 500ms 전에 왔다) 스켈레톤을 바로 띄운다
   const FONT_PROBE = [['Noto Sans KR', '한'], ['Geist', 'A']];
   function fontsReady() {
-    return !!window.__fontCssAt && FONT_PROBE.every(([family, ch]) => document.fonts.check(`400 16px "${family}"`, ch));
+    return FONT_PROBE.every(([family, ch]) => document.fonts.check(`400 16px "${family}"`, ch));
   }
   async function fontsSettled() {
     if (!document.fonts || !document.fonts.load) return;
     if (fontsReady()) return;
     if (!skel.shownAt) skelShow(true);
-    const until = (ms) => new Promise((r) => setTimeout(r, ms));
-    if (window.__fontCssReady) await Promise.race([window.__fontCssReady, until(1500)]); // 막힌 환경은 onerror 로 바로 풀린다
     const loads = FONT_PROBE.map(([family, ch]) => document.fonts.load(`400 16px "${family}"`, ch).catch(() => null));
-    await Promise.race([Promise.all(loads), until(2000)]);
+    await Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 2000))]);
     performance.mark('mdd:fonts');
   }
 
