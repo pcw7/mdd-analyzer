@@ -34,16 +34,21 @@ if (!exe) {
   process.exit(1);
 }
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'mdd-smoke-'));
-const flags = ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, '--window-size=1280,900', '--no-first-run', '--disable-gpu'];
+const flags = ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, '--window-size=1280,900', '--no-first-run', '--disable-gpu', '--disable-dev-shm-usage', '--disable-extensions', '--disable-background-networking'];
 if (process.env.CI) flags.push('--no-sandbox');
-const chrome = spawn(exe, [...flags, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(exe, [...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+let chromeErr = '';
+chrome.stderr.on('data', (d) => { chromeErr = (chromeErr + d.toString()).slice(-1500); });
+chrome.on('exit', (code) => { chromeErr += `
+(Chrome 이 끝났어요: code=${code})`; });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let tabs = null;
-for (let i = 0; i < 50 && !tabs; i++) {
+for (let i = 0; i < 120 && !tabs; i++) {
   try { tabs = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); } catch { await sleep(300); }
 }
-if (!tabs) { console.error('Chrome 디버그 포트가 열리지 않았어요.'); chrome.kill(); process.exit(1); }
+if (!tabs) { console.error(`Chrome 디버그 포트가 36초 안에 열리지 않았어요. (${exe})
+${chromeErr}`); chrome.kill(); process.exit(1); }
 const page = tabs.find((x) => x.type === 'page');
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 let id = 0;
