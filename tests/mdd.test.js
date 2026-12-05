@@ -457,3 +457,13 @@ test('krxLimitPrice: 호가 단위로 내린 지정가', () => {
   assert.equal(MDD.krxLimitPrice(1234.6), 1234);
   assert.equal(MDD.krxLimitPrice(0), null);
 });
+
+test('dataAge: 만들어진 지 3.5일 이상이면 낡은 데이터', () => {
+  const now = Date.parse('2026-12-08T22:00:00Z');
+  assert.equal(MDD.dataAge('2026-12-05T22:17:00Z', now).stale, false); // 3일 (토요일 아침 → 화요일 아침)
+  assert.equal(MDD.dataAge('2026-12-05T06:00:00Z', now).stale, true); // 3.67일
+  assert.ok(close(MDD.dataAge('2026-12-07T22:00:00Z', now).days, 1));
+  assert.deepEqual(MDD.dataAge(undefined, now), { days: null, stale: false });
+  assert.deepEqual(MDD.dataAge('없음', now), { days: null, stale: false });
+  assert.equal(MDD.dataAge('2026-12-05T06:00:00Z', now, 10).stale, false);
+});

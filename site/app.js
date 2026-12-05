@@ -2101,6 +2101,11 @@
         const when = updated.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
         $('data-info').textContent = `${count} · ${when} 갱신`;
       }
+      // 며칠째 갱신이 없으면 띠로 알린다 — 빌드가 실패하면 이전 사이트가 그대로 남아 화면만 봐서는 모르니까
+      const age = MDD.dataAge(state.catalog.generated_at, Date.now());
+      const stale = $('stale-badge');
+      stale.hidden = !age.stale;
+      stale.textContent = age.stale ? `${Math.floor(age.days)}일 전 데이터예요 · 자동 갱신을 확인해 주세요` : '';
     } else {
       $('data-info').textContent = '로컬 서버 · 아무 종목이나 검색';
     }

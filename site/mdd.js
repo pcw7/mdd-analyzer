@@ -255,6 +255,15 @@
     return { count, last_day: last };
   }
 
+  // 데이터가 만들어진 지 며칠 지났는지. 예약 실행은 화~토 아침이라 토요일 데이터가 화요일 아침까지 3일 남짓 정상이고,
+  // 그보다 오래됐으면(3.5일 이상) 자동 갱신이 멈춘 것으로 본다. 시각을 못 읽으면 days 는 null
+  function dataAge(generatedAt, nowMs, staleDays) {
+    const t = Date.parse(generatedAt || '');
+    if (!Number.isFinite(t)) return { days: null, stale: false };
+    const days = Math.max(0, (nowMs - t) / DAY_MS);
+    return { days, stale: days >= (staleDays == null ? 3.5 : staleDays) };
+  }
+
   // 한국거래소 호가 단위(2023-01-25 이후, 코스피·코스닥 공통)
   function krxTick(price) {
     if (price < 2000) return 1;
@@ -434,6 +443,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge,
   };
 });
