@@ -61,6 +61,16 @@ jobs:
           export SITE_URL="https://$owner.github.io/$repo/"
           python scripts/build_data.py
 
+      - name: 헤드리스 스모크 테스트 (Chrome)
+        # 방금 만든 사이트를 실제 브라우저로 열어 콘솔 오류 0 · 차트 렌더 · 비교 · 프리셋 · 차트 모드 · 테마 전환을 확인한다.
+        # 실패하면 여기서 멈추고 이전 사이트가 그대로 남는다 (notify-failure 가 알린다)
+        env:
+          CI: "1"
+        run: |
+          python -m http.server 8010 -d site >/dev/null 2>&1 &
+          sleep 1
+          node tests/smoke.mjs http://127.0.0.1:8010/
+
       - name: 이전 배포의 index.json 보관 (알림 비교용)
         # 알림은 배포가 끝난 뒤 alerts job 에서 보낸다. 그때는 라이브 index.json 이 이미 새것이라 지금 것을 받아 둔다.
         # 없으면(첫 배포 등) 알림 쪽에서 비교를 건너뛴다.

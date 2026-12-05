@@ -188,3 +188,13 @@ push하면 바로 배포가 돌고, 기다리기 싫으면 Actions 탭의 "사�
 .venv\Scripts\python -m pytest -q
 node --test "tests/*.test.js"
 ```
+
+실제 브라우저로 여는 스모크 테스트도 있어요(Chrome 필요). 사이트를 로컬 서버로 띄운 뒤 돌려요:
+
+```
+.venv\Scripts\python -m http.server 8010 -d site
+node tests/smoke.mjs http://127.0.0.1:8010/
+```
+
+콘솔 오류 0 · 차트 렌더 · 비교 · 프리셋 · 차트 모드 · 테마 전환 · 둘째 종목 로드를 확인해요. 배포 워크플로도 데이터를 만든 뒤 같은 테스트를 돌리고,
+실패하면 배포하지 않아요.

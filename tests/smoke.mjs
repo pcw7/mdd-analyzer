@@ -1,0 +1,120 @@
+// 헤드리스 스모크 테스트: 만든 사이트를 실제 Chrome 으로 열어 콘솔 오류 0 · 차트 렌더 · 비교 · 프리셋 · 차트 모드 · 테마 전환 · 둘째 종목 로드를 확인한다.
+// 실행(다른 터미널에서 서버를 띄운 뒤):  python -m http.server 8010 -d site   →   node tests/smoke.mjs http://127.0.0.1:8010/
+// 배포 워크플로(deploy.yml)는 데이터를 만든 뒤 이 테스트를 돌리고, 실패하면 배포하지 않는다. Chrome 경로는 CHROME_PATH 로 바꿀 수 있다.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, execSync } from 'node:child_process';
+
+const BASE = (process.argv[2] || 'http://127.0.0.1:8010/').replace(/\/?$/, '/');
+const PORT = 9400 + Math.floor(Math.random() * 100);
+
+function findChrome() {
+  const env = process.env.CHROME_PATH;
+  if (env && fs.existsSync(env)) return env;
+  const fixed = [
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    `${process.env.LOCALAPPDATA || ''}/Google/Chrome/Application/chrome.exe`,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ];
+  for (const p of fixed) if (p && fs.existsSync(p)) return p;
+  for (const name of ['google-chrome', 'google-chrome-stable', 'chromium-browser', 'chromium']) {
+    try {
+      const p = execSync(`which ${name}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+      if (p) return p;
+    } catch { /* 다음 이름 */ }
+  }
+  return null;
+}
+
+const exe = findChrome();
+if (!exe) {
+  console.error('Chrome 을 찾지 못했어요. CHROME_PATH 환경변수로 알려 주세요.');
+  process.exit(1);
+}
+const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'mdd-smoke-'));
+const flags = ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, '--window-size=1280,900', '--no-first-run', '--disable-gpu'];
+if (process.env.CI) flags.push('--no-sandbox');
+const chrome = spawn(exe, [...flags, 'about:blank'], { stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let tabs = null;
+for (let i = 0; i < 50 && !tabs; i++) {
+  try { tabs = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); } catch { await sleep(300); }
+}
+if (!tabs) { console.error('Chrome 디버그 포트가 열리지 않았어요.'); chrome.kill(); process.exit(1); }
+const page = tabs.find((x) => x.type === 'page');
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+let id = 0;
+const pending = {};
+const errors = [];
+ws.onmessage = (m) => {
+  const d = JSON.parse(m.data);
+  if (d.id && pending[d.id]) { pending[d.id](d.result); delete pending[d.id]; }
+  if (d.method === 'Runtime.exceptionThrown') errors.push((d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text || '예외').slice(0, 160));
+  if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 160));
+};
+const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async (expr) => {
+  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) return undefined; // 페이지 전환 중이면 document 가 아직 없을 수 있다. 오류 여부는 각 체크가 판단한다
+  return r.result?.value;
+};
+const waitFor = async (expr, ms) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { if ((await ev(expr)) === true) return true; await sleep(250); }
+  return false;
+};
+const checks = [];
+const check = (name, ok, detail = '') => { checks.push(ok); console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`); };
+const LOADED = `!document.getElementById('result').hidden && !document.body.classList.contains('loading') && document.getElementById('name').textContent !== '불러오는 중'`;
+
+try {
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  await send('Runtime.enable');
+  await send('Page.enable');
+
+  const index = await (await fetch(`${BASE}data/index.json`)).json();
+  const codes = index.tickers.map((t) => t.code);
+  const first = codes[0];
+  const second = codes[1] || '';
+  check('종목 목록', codes.length > 0, `${codes.length}개`);
+
+  await send('Page.navigate', { url: `${BASE}?q=${encodeURIComponent(first)}${second ? `&compare=${encodeURIComponent(second)}` : ''}` });
+  check(`첫 종목 로드(${first})`, await waitFor(LOADED, 25000));
+  check('차트 렌더', (await ev(`!!window.Chart && !!Chart.getChart('chart') && Chart.getChart('chart').data.datasets[0].data.length > 10`)) === true);
+  if (second) check(`비교 종목(${second})`, await waitFor(`document.getElementById('dist').classList.contains('cmp') || document.getElementById('compare-note').textContent.length > 0`, 10000));
+
+  await ev(`document.querySelector('#presets button[data-years="5"]').click()`);
+  check('프리셋 5년', await waitFor(`document.getElementById('start').value !== '' && document.querySelector('#presets button[data-years="5"]').getAttribute('aria-pressed') === 'true' && !document.getElementById('result').hidden`, 5000));
+
+  for (const mode of ['price', 'overlay', 'dd']) {
+    await ev(`document.querySelector('#chart-mode button[data-mode="${mode}"]').click()`);
+    await sleep(350);
+  }
+  check('차트 모드 전환', (await ev(`document.getElementById('chart-title').textContent`)) === '고점 대비 하락률');
+
+  const before = await ev(`Chart.getChart('chart').data.datasets[0].borderColor`);
+  await ev(`document.querySelector('#theme-toggle button[data-theme-pref="light"]').click()`);
+  await sleep(500);
+  const after = await ev(`Chart.getChart('chart').data.datasets[0].borderColor`);
+  check('테마 전환', (await ev(`document.documentElement.dataset.theme`)) === 'light' && before !== after, `${before} → ${after}`);
+
+  if (second) {
+    await send('Page.navigate', { url: `${BASE}?q=${encodeURIComponent(second)}` });
+    check(`둘째 종목 로드(${second})`, await waitFor(LOADED, 25000));
+  }
+  check('상태 줄에 오류 없음', (await ev(`!document.getElementById('status').classList.contains('error')`)) === true);
+  check('콘솔 오류 0', errors.length === 0, errors.slice(0, 3).join(' | '));
+} catch (err) {
+  check('실행', false, err && err.message);
+} finally {
+  try { ws.close(); } catch { /* 이미 닫힘 */ }
+  chrome.kill();
+  await sleep(300);
+  try { fs.rmSync(prof, { recursive: true, force: true }); } catch { /* 임시 폴더는 OS 가 치운다 */ }
+}
+const ok = checks.every(Boolean);
+console.log(ok ? '스모크 테스트 통과' : '스모크 테스트 실패');
+process.exit(ok ? 0 : 1);
