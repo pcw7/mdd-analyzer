@@ -699,6 +699,7 @@ tr.buy .meter > span { background: var(--ink); }
 .sk-line { height: 12px; }
 .sk-row { pointer-events: none; }
 body.skel #result { opacity: 1; }
+body.fontwait #hero > *, body.fontwait #result { visibility: hidden; } /* 3차 폰 성능: 데이터는 왔는데 글꼴이 아직이면(fontsSettled) 그 동안 가린다. 자리는 그대로 */
 body.skel #finding, body.skel #symbol-meta { border-radius: var(--radius); background: var(--raised); }
 body.skel #finding { width: 45%; height: 22px; }
 body.skel #symbol-meta { width: 30%; height: 16px; }

@@ -93,6 +93,8 @@ try {
 
   await send('Page.navigate', { url: `${BASE}?q=${encodeURIComponent(first)}${second ? `&compare=${encodeURIComponent(second)}` : ''}` });
   check(`첫 종목 로드(${first})`, await waitFor(LOADED, 25000));
+  // 3차 폰 성능: 첫 그림을 드러낸 때 결론 줄의 글꼴 조각이 이미 로드돼 있어야 한다(fontsSettled). 글꼴 CSS 가 막힌 환경이면 거짓이 될 수 있다
+  check('결론 줄 글꼴 로드 뒤 공개', (await ev(`document.fonts.check('500 16px "Noto Sans KR"', document.getElementById('verdict-text').textContent) && document.fonts.check('400 16px "Geist"', '0123456789%')`)) === true);
   // Chart.js 는 첫 그림 뒤에 따로 온다(3차 6단계) — 결론이 보인 뒤 몇 초 안에 차트가 그려지면 된다
   check('차트 렌더', await waitFor(`!!window.Chart && !!Chart.getChart('chart') && Chart.getChart('chart').data.datasets.reduce((n, d) => n + d.data.length, 0) > 10`, 10000));
   if (second) check(`비교 종목(${second})`, await waitFor(`document.getElementById('dist').classList.contains('cmp') || document.getElementById('compare-note').textContent.length > 0`, 10000));

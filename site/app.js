@@ -62,8 +62,10 @@
   const CHART_SRI = 'sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD';
   let chartLoad = null; // null(아직) · 'loading' · 'ok' · 'failed'
   let chartPending = null;
+  let chartHold = false; // 첫 로드: 결론이 공개된 뒤에 받는다(3차 폰 성능 — LCP 전에 시작된 요청은 모두 LCP 의 의존으로 셈한다)
   function ensureChartJs() {
     if (chartLoad || typeof Chart !== 'undefined') return;
+    if (chartHold) return; // 공개 뒤 load() 가 다시 부른다(chartPending 이 남아 있다)
     chartLoad = 'loading';
     const s = document.createElement('script');
     s.src = CHART_SRC; s.integrity = CHART_SRI; s.crossOrigin = 'anonymous'; s.async = true;
@@ -365,6 +367,23 @@
     }, 7 * 28 + 200 + 50);
   }
 
+  // 3차 폰 성능: 첫 그림은 글꼴이 온 뒤에 드러낸다. 데이터가 미리받기로 글꼴보다 먼저 오면 시스템 글꼴로 그려진 뒤 글꼴이 바뀌면서
+  // 글자 폭이 달라 줄이 밀리고(CLS) 화면 전체가 다시 레이아웃된다. 글꼴 CSS 도착(index.html 의 __fontCssReady) → 화면 위쪽 글자가 쓰는
+  // 조각(Google Fonts 는 한글을 조각으로 나눠 준다)까지 기다리되, CSS 1.5초 · 조각 2초를 넘기지 않는다. 두 번째 방문부터는 캐시에서 바로 온다.
+  // 히어로는 스켈레톤 동안 visibility:hidden 이라 레이아웃은 되고(조각 로드가 시작된다) 보이지는 않는다
+  async function fontsSettled() {
+    if (!document.fonts || !document.fonts.load) return;
+    const until = (ms) => new Promise((r) => setTimeout(r, ms));
+    if (window.__fontCssReady) await Promise.race([window.__fontCssReady, until(1500)]); // 막힌 환경은 onerror 로 바로 풀린다
+    const text = ['hero', 'filters', 'kpis'].map((id) => $(id).textContent).join('');
+    const loads = [];
+    for (const family of ['Noto Sans KR', 'Geist']) {
+      for (const w of ['400', '500', '700']) loads.push(document.fonts.load(`${w} 16px "${family}"`, text).catch(() => null));
+    }
+    await Promise.race([Promise.all(loads), until(2000)]);
+    performance.mark('mdd:fonts');
+  }
+
   async function load(query) {
     const q = String(query || '').trim();
     if (!q) return false;
@@ -406,9 +425,23 @@
         cancelDraw();
         drawing = true;
         let staged = null;
+        chartHold = !hadPrev;
         try { staged = render(!hadPrev); } finally { drawing = false; }
+        if (!hadPrev) {
+          // 스켈레톤(500ms 뒤에 뜬다)보다 데이터가 먼저 왔으면(미리받기) 글꼴을 기다리는 동안 히어로·결과를 fontwait 로 가린다
+          const bare = !skel.shownAt;
+          if (bare) document.body.classList.add('fontwait');
+          try { await fontsSettled(); } finally { if (bare) document.body.classList.remove('fontwait'); }
+          if (my !== state.req) return false;
+        }
         playDraw();
-        if (!hadPrev) { skelClear(false); startIntro(); } // 히어로가 그려졌으니 스켈레톤은 바로 걷고 카드 등장 시작
+        if (!hadPrev) { // 글꼴까지 왔으니 드러낸다: 스켈레톤을 걷고 카드 등장 시작. Chart.js 와 서비스 워커는 이제부터
+          skelClear(false); startIntro();
+          performance.mark('mdd:reveal');
+          chartHold = false;
+          if (chartPending) ensureChartJs();
+          scheduleServiceWorker(1000);
+        }
         if (staged) await staged; // 표까지 그려진 뒤에 finally(loading 해제)가 돈다
       }
       return true;
@@ -2930,7 +2963,14 @@
   }
 
   // 홈 화면 추가·오프라인 열람용 서비스 워커. static 모드(GitHub Pages)에서만, https 또는 localhost일 때만
+  let swTimer = 0, swDone = false;
+  function scheduleServiceWorker(ms) {
+    clearTimeout(swTimer);
+    swTimer = setTimeout(registerServiceWorker, ms);
+  }
   function registerServiceWorker() {
+    if (swDone) return;
+    swDone = true;
     const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
     if (MODE !== 'static' || !('serviceWorker' in navigator) || !secure) return;
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -3242,6 +3282,6 @@
   window.addEventListener('error', (e) => { if (e.error || e.message) reportError(e.error || e.message); });
   window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
   updateOnlineBadge();
-  registerServiceWorker();
+  scheduleServiceWorker(6000); // 첫 공개 뒤(load 에서 1초) 또는 늦어도 6초 뒤 — 사전 캐시가 첫 그림(LCP)과 대역폭을 다투지 않게(3차 폰 성능)
   init();
 })();
