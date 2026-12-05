@@ -728,6 +728,7 @@
     $('hero-status').replaceChildren(...chips.slice(0, 2).map(([k, t]) => el('span', { class: `chip chip--${k}`, text: t })));
     $('hero').className = `hero ${inBuy ? 'hero--buy' : below ? 'hero--below' : 'hero--calm'}`;
     renderVerdict(view, cur, thresholds, buy, atPeak);
+    renderRuler(view, thresholds, buy);
 
     // 스파크라인: 전체 일별 하락률의 최근 1년(달력일 365일, 거래일 수가 아니라), x 균등
     const sr = view.series;
@@ -769,6 +770,54 @@
       pop.oncancel = live;
     } else {
       live();
+    }
+  }
+
+  // 낙폭 자(2차 디자인 3단계-1): 0%(고점)부터 가장 깊은 값(최대 하락·기준·저점매수 중 깊은 것)까지 한 줄.
+  // 지금 점과 0→지금 채움만 청록, 기준·저점매수는 회색 눈금. 눈금은 버튼이라 누르면 매수 기준가 카드로 간다
+  function renderRuler(view, thresholds, buy) {
+    const s = view.summary;
+    const dd = s.current_dd;
+    const atPeak = dd > -0.0005;
+    const marks = [
+      ...thresholds.map((t, i) => ({ v: t.level, label: `${t.name} ${pct(t.level, 0)}`, row: i })).filter((m) => m.v < 0),
+      ...(buy && buy.level < 0 ? [{ v: buy.level / 100, label: `저점매수 ${pct(buy.level / 100, 0)}`, row: 3, bold: true }] : []),
+    ];
+    const floor = Math.min(-0.05, s.mdd, dd, ...marks.map((m) => m.v));
+    const at = (v) => Math.min(100, Math.max(0, (v / floor) * 100));
+    const left = (v) => ({ left: `${at(v).toFixed(2)}%` });
+    const nowText = atPeak ? '지금 고점' : `지금 ${pct(dd)}`;
+    const nowAt = at(dd);
+    const kids = [
+      el('div', { class: 'ruler-line' }),
+      el('div', { class: 'ruler-fill', style: { width: `${nowAt.toFixed(2)}%` } }),
+      el('span', { class: 'ruler-end l', text: '0%' }),
+      el('span', { class: 'ruler-end r', text: `최대 ${pct(s.mdd)}` }),
+    ];
+    for (const m of marks) {
+      kids.push(el('button', { type: 'button', class: `ruler-tick${m.bold ? ' bold' : ''}`, style: left(m.v), 'data-row': String(m.row), 'aria-label': `${m.label} · 매수 기준가 카드로`, title: m.label }));
+      kids.push(el('span', { class: `ruler-tick-label${m.bold ? ' bold' : ''}`, style: left(m.v), text: m.label, 'aria-hidden': 'true' }));
+    }
+    kids.push(el('span', { class: 'ruler-now', style: left(dd), 'aria-hidden': 'true' }));
+    kids.push(el('span', { class: `ruler-now-label${nowAt < 8 ? ' edge-l' : nowAt > 92 ? ' edge-r' : ''}`, style: left(dd), text: nowText, 'aria-hidden': 'true' }));
+    const box = $('ruler');
+    box.replaceChildren(...kids);
+    box.setAttribute('aria-label', `낙폭 자: ${nowText}, ${marks.map((m) => m.label).join(', ')}, 최대 하락 ${pct(s.mdd)}`);
+    requestAnimationFrame(layoutRuler);
+  }
+  // 자 아래 눈금 이름표가 양 끝 이름표나 앞 이름표와 겹치면(좁은 화면) 숨긴다. 눈금 자체와 title·aria-label 은 남는다
+  function layoutRuler() {
+    const box = $('ruler');
+    if (!box || !box.isConnected) return;
+    const labels = [...box.querySelectorAll('.ruler-tick-label')];
+    for (const it of labels) it.hidden = false;
+    const fixed = [...box.querySelectorAll('.ruler-end')].map((it) => it.getBoundingClientRect());
+    const ticks = labels.map((it) => ({ it, r: it.getBoundingClientRect() })).sort((p, q) => p.r.left - q.r.left);
+    let right = -Infinity;
+    for (const { it, r } of ticks) {
+      const clash = r.left < right + 6 || fixed.some((f) => r.left < f.right + 6 && r.right > f.left - 6);
+      if (clash) { it.hidden = true; continue; }
+      right = r.right;
     }
   }
 
@@ -2244,6 +2293,16 @@
   function setupEpisodeRows() {
     const rowOf = (e) => (e.target.closest ? e.target.closest('#episodes tbody tr[data-from]') : null);
     const go = (tr) => applyRange(+tr.dataset.from, +tr.dataset.to);
+    // 낙폭 자 눈금 → 매수 기준가 카드로 스크롤하고 그 행을 잠깐 밝힌다
+    $('ruler').addEventListener('click', (e) => {
+      const b = e.target.closest('.ruler-tick');
+      if (!b) return;
+      const rows = document.querySelectorAll('#levels-panel .level');
+      const row = rows[Number(b.dataset.row)] || null;
+      $('levels-panel').scrollIntoView({ behavior: RM.matches ? 'auto' : 'smooth', block: 'start' });
+      if (row) { row.classList.remove('is-flash'); void row.offsetWidth; row.classList.add('is-flash'); }
+    });
+    window.addEventListener('resize', () => requestAnimationFrame(layoutRuler));
     $('episodes').addEventListener('click', (e) => { const tr = rowOf(e); if (tr) go(tr); });
     $('episodes').addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
