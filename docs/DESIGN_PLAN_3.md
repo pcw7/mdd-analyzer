@@ -114,7 +114,7 @@
   기록 "20번 · 지금 깊이 6위". 차트·KPI·기간 칩은 접지 않는다(대다수가 보는 것).
 - [x] **모두 펼치기 · 탭 연동** (S): 섹션 탭을 누르면 그 details 를 열고 스크롤, 낙폭 자 눈금 → 기준가 행 이동도 연다. "모두 펼치기/접기" 단추 하나.
   열림 상태는 `localStorage` 에 기억.
-- [ ] **접근성·찾기·인쇄** (S): `hidden="until-found"` 가 details 와 같이 쓰일 수 있는지 확인(크롬 찾기로 자동 열림), summary 의 aria 상태, 중첩 금지,
+- [x] **접근성·찾기·인쇄** (S, 검사: 접힌 본문 content-visibility hidden → 인쇄 미디어에서 visible, 동작 줄이기에서 전환 0s, beforematch 로 열림·aria-expanded 갱신. 하락 달력 details 는 기록 패널 안에 있지만 아코디언 중첩이 아니라 한 단계 접기 안의 보조 접기라 그대로 둠): `hidden="until-found"` 가 details 와 같이 쓰일 수 있는지 확인(크롬 찾기로 자동 열림), summary 의 aria 상태, 중첩 금지,
   `@media print` 에서 전부 펼침, 감소 모션에서 details 전환 즉시.
 - 검증: 폰 전체 길이 4458px → **2500px 이하**, 데스크톱 캡처 변화 없음, 스모크(details 수·열기·탭 연동), 라이트 캡처.
 
