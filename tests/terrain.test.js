@@ -113,3 +113,10 @@ test('뷰 보간: 양끝·중간·제한', () => {
   assert.ok(Math.abs(m.yaw - 2.5) < 1e-9 && Math.abs(m.pitch - 40) < 1e-9);
   assert.deepEqual(Terrain.lerpView({ yaw: 100, pitch: 5 }, { yaw: 100, pitch: 5 }, 0.3), { yaw: 60, pitch: 20 });
 });
+
+test('easeOutCubic: 양끝 0·1, 중간은 선형보다 앞서고 범위 밖은 clamp', () => {
+  assert.equal(Terrain.easeOutCubic(0), 0);
+  assert.equal(Terrain.easeOutCubic(1), 1);
+  assert.ok(Terrain.easeOutCubic(0.5) > 0.5);
+  assert.equal(Terrain.easeOutCubic(2), 1);
+});

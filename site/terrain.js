@@ -20,6 +20,8 @@
   const LIGHT = (() => { const l = [-0.5, 0.8, -0.45], n = Math.hypot(...l); return l.map((v) => v / n); })();
   const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
+  const easeOutCubic = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+
   // 두 시점 사이 보간(t 0~1). 결과는 clampView 로 제한. 더블클릭 리셋 애니메이션에 쓴다.
   function lerpView(a, b, t) {
     const u = clamp(Number.isFinite(t) ? t : 1, 0, 1);
@@ -332,5 +334,5 @@
     };
   }
 
-  return { create, lerpView, project, drawOrder, colorAt, shadeAt, fillHeights, clampView, DEFAULT_VIEW };
+  return { create, easeOutCubic, lerpView, project, drawOrder, colorAt, shadeAt, fillHeights, clampView, DEFAULT_VIEW };
 });

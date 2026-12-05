@@ -1614,6 +1614,43 @@
 
   const TERRAIN_MAX_WEEK_CELLS = 1600; // 연도 x 53 이 이보다 많으면 월 격자로 줄인다
   let terrain = null, terrainGrid = null;
+  let terrainSeen = false, terrainSym = null, terrainRising = false, riseRaf = 0;
+  let terrainVisible = true, terrainDirty = false;  // 화면 밖·탭 숨김이면 그리지 않고 dirty 만 표시
+
+  // 지형을 그린다. 화면 밖이거나 탭이 숨겨졌으면 건너뛰고 다시 보일 때 한 번 그린다.
+  function drawTerrain() {
+    if (!terrain || state.chartMode !== 'terrain') return;
+    if (!terrainVisible || document.hidden) { terrainDirty = true; return; }
+    terrainDirty = false;
+    terrain.render();
+  }
+
+  // 등장: 깊이 스케일 0→1, 600ms easeOutCubic. 동작 줄이기·탭 숨김이면 즉시 1.
+  function stopRise() {
+    cancelAnimationFrame(riseRaf); riseRaf = 0;
+    if (terrainRising) { terrainRising = false; if (terrain) terrain.setDepthScale(1); }
+  }
+  function startRise() {
+    stopRise();
+    if (RM.matches || document.hidden) { terrain.setDepthScale(1); drawTerrain(); return; }
+    terrainRising = true;
+    terrain.setDepthScale(0);
+    drawTerrain();
+    const t0 = performance.now(), D = 600;
+    const step = (now) => {
+      const u = Math.min(1, (now - t0) / D);
+      terrain.setDepthScale(Terrain.easeOutCubic(u));
+      drawTerrain();
+      if (u < 1) riseRaf = requestAnimationFrame(step);
+      else { riseRaf = 0; terrainRising = false; }
+    };
+    riseRaf = requestAnimationFrame(step);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { stopRise(); return; }
+    if (terrainDirty) drawTerrain();
+  });
 
   function renderTerrain(view) {
     const on = state.chartMode === 'terrain';
@@ -1622,7 +1659,7 @@
     box.dataset.terrain = on ? '1' : '0';
     $('terrain-summary').textContent = '';
     $('chart-sub').classList.toggle('terrain-sub', on);
-    if (!on) { hideTerrainTip(); return; }
+    if (!on) { hideTerrainTip(); stopRise(); terrainSeen = false; return; }
     if (typeof Terrain === 'undefined' || typeof MDD.terrainGrid !== 'function') {
       $('chart-sub').textContent = '지형을 그릴 수 없어요.';
       return;
@@ -1641,7 +1678,11 @@
     });
     terrain.setData(grid);
     terrain.resize();
-    terrain.render();
+    // 등장은 지형을 막 켰거나 종목이 바뀐 때만. 범위·테마 변경은 바로 1.
+    const sym = state.raw && state.raw.symbol;
+    const intro = !terrainSeen || sym !== terrainSym;
+    terrainSeen = true; terrainSym = sym;
+    if (intro) startRise(); else { stopRise(); terrain.setDepthScale(1); drawTerrain(); }
 
     const minTxt = `${(grid.min * 100).toFixed(0).replace('-', '−')}%`;
     const sub = $('chart-sub');
@@ -1681,7 +1722,7 @@
 
   function requestTerrainRender() {
     if (terrainRaf) return;
-    terrainRaf = requestAnimationFrame(() => { terrainRaf = 0; if (state.chartMode === 'terrain' && terrain) terrain.render(); });
+    terrainRaf = requestAnimationFrame(() => { terrainRaf = 0; if (state.chartMode === 'terrain' && terrain) drawTerrain(); });
   }
 
   // 셀 위 툴팁: 셀 투영 좌표 위 12px, 카드 밖으로 나가면 안쪽으로(위가 모자라면 아래로) 뒤집는다.
@@ -1741,12 +1782,12 @@
     if (!terrain) return;
     cancelAnimationFrame(resetRaf); resetRaf = 0;
     const from = terrain.getView(), to = Terrain.DEFAULT_VIEW;
-    if (RM.matches) { terrain.setView(to); terrain.render(); return; }
+    if (RM.matches) { terrain.setView(to); drawTerrain(); return; }
     const t0 = performance.now(), D = 200;
     const step = (now) => {
       const u = Math.min(1, (now - t0) / D), e = 1 - (1 - u) ** 3;
       terrain.setView(Terrain.lerpView(from, to, e));
-      terrain.render();
+      drawTerrain();
       resetRaf = u < 1 ? requestAnimationFrame(step) : 0;
     };
     resetRaf = requestAnimationFrame(step);
@@ -1764,10 +1805,11 @@
         terrainRaf = 0;
         if (pendingView) terrain.setView(pendingView);
         pendingView = null;
-        if (state.chartMode === 'terrain') terrain.render();
+        if (state.chartMode === 'terrain') drawTerrain();
       });
     };
     const hover = (e) => {
+      if (terrainRising) return null;
       const p = local(e), h = terrain.hitTest(p.x, p.y);
       if (!h) { if (terrainHover) hideTerrainTip(); requestTerrainRender(); return h; }
       if (!terrainHover || terrainHover.yi !== h.yi || terrainHover.ci !== h.ci) { tipTouch = e.pointerType === 'touch'; showTerrainTip(h); }
@@ -1845,13 +1887,20 @@
     });
   }
 
+  if (typeof IntersectionObserver !== 'undefined') {
+    new IntersectionObserver((entries) => {
+      terrainVisible = entries[entries.length - 1].isIntersecting;
+      if (terrainVisible && terrainDirty) drawTerrain();
+    }).observe($('chart-box'));
+  }
+
   if (typeof ResizeObserver !== 'undefined') {
     let lastW = 0, lastH = 0;
     new ResizeObserver((entries) => {
       const r = entries[0].contentRect;
       if (r.width === lastW && r.height === lastH) return;
       lastW = r.width; lastH = r.height;
-      if (state.chartMode === 'terrain' && terrain) { terrain.resize(); terrain.render(); }
+      if (state.chartMode === 'terrain' && terrain) { terrain.resize(); drawTerrain(); }
     }).observe($('chart-box'));
   }
 
