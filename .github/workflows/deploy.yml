@@ -4,14 +4,10 @@ on:
   push:
     branches: [main]
   schedule:
-    # 화~토 한국시간 오전 7시 (미국·한국 장 마감 뒤 데이터 갱신)
-    - cron: "0 22 * * 1-5"
+    # 화~토 한국시간 오전 7시 17분 (미국·한국 장 마감 뒤 데이터 갱신)
+    # 정각(0분) 예약은 GitHub가 몇 시간씩 늦추는 일이 잦아서 분을 17로 둔다.
+    - cron: "17 22 * * 1-5"
   workflow_dispatch:
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -20,6 +16,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write # 아래 "예약 실행 유지" 단계가 워크플로를 다시 켜는 데 필요
     steps:
       - uses: actions/checkout@v7
 
@@ -43,6 +43,14 @@ jobs:
       - name: 가격 데이터 만들기
         run: python scripts/build_data.py
 
+      - name: 예약 실행 유지
+        # 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 멈춘다.
+        # 워크플로를 다시 켜 주면 그 60일이 처음부터 다시 시작된다.
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/deploy.yml/enable"
+
       - uses: actions/configure-pages@v6
 
       - uses: actions/upload-pages-artifact@v5
@@ -52,6 +60,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

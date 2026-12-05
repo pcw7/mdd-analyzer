@@ -16,7 +16,7 @@ GitHub Pages에 올려서 브라우저로 볼 수 있고, 내 PC에서 실행하
 | `site/data/` | 가격 데이터 (자동 생성, 저장소에는 올리지 않음) |
 | `tickers.json` | 사이트에 넣을 종목 목록 |
 | `scripts/build_data.py` | `tickers.json`의 종목 데이터를 야후 파이낸스에서 받아 `site/data/`에 저장 |
-| `.github/workflows/deploy.yml` | 데이터 생성 → GitHub Pages 배포 (push할 때, 그리고 매일 아침 7시) |
+| `.github/workflows/deploy.yml` | 데이터 생성 → GitHub Pages 배포 (push할 때, 그리고 화~토 아침 7시쯤) |
 | `app.py` | 내 PC용 서버 (같은 화면에서 아무 종목이나 조회) |
 
 ## GitHub Pages로 배포하기
@@ -26,8 +26,9 @@ GitHub Pages에 올려서 브라우저로 볼 수 있고, 내 PC에서 실행하
 3. **Actions** 탭에서 "사이트 배포"가 끝나면 `https://<아이디>.github.io/<저장소 이름>/` 에서 볼 수 있어요.
    - 처음 한 번은 Actions 탭에서 "사이트 배포" → **Run workflow**로 직접 실행해도 돼요.
 
-이후에는 화~토 한국시간 오전 7시에 데이터가 자동으로 갱신돼요.
-공개 저장소는 60일 동안 커밋이 없으면 예약 실행이 멈추니, 그때는 Actions 탭에서 다시 켜 주세요.
+이후에는 화~토 한국시간 오전 7시쯤 데이터가 자동으로 갱신돼요 (GitHub 사정으로 몇 시간 늦어지기도 해요).
+공개 저장소는 60일 동안 커밋이 없으면 예약 실행이 멈추는데, 워크플로가 실행될 때마다 스스로 다시 켜서 이를 막아요.
+그래도 Actions 탭에서 멈춰 있으면 직접 다시 켜 주세요.
 
 ## 종목 바꾸기
 
