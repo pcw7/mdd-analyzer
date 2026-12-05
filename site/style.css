@@ -287,6 +287,7 @@ button, input { font: inherit; color: inherit; }
 .status { margin: -4px 0 16px; padding: 8px 12px; border-radius: var(--radius-control); background: var(--pill-bg); color: var(--pill-ink); }
 .status.error { background: var(--warning-bg); color: var(--warning); }
 .status[hidden] { display: none; }
+.status .status-retry { margin-left: 8px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 
 /* 다시 계산·불러오는 동안 기존 화면을 그대로 두고 흐리게 */
 body.loading #result { opacity: 0.5; transition: opacity var(--t-fast) var(--ease); }

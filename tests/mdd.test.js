@@ -525,3 +525,19 @@ test('parsePlan/formatPlan: 계획 링크 파라미터 왕복과 검증', () => 
   assert.equal(MDD.parsePlan('a,b'), null);
   assert.equal(MDD.parsePlan(null), null);
 });
+
+test('checkSeries·checkPrices·checkIndex: 깨진 JSON 을 한글 문장으로 알린다', () => {
+  assert.equal(MDD.checkSeries({ d: [1, 2, 3], close: [1, null, 1.5] }), null);
+  assert.match(MDD.checkSeries(null), /형식/);
+  assert.match(MDD.checkSeries({ d: [1, 2], close: [1] }), /2개.*1개/);
+  assert.match(MDD.checkSeries({ d: [], close: [] }), /비어/);
+  assert.match(MDD.checkSeries({ d: [2, 1], close: [1, 1] }), /2번째 날짜/);
+  assert.match(MDD.checkSeries({ d: [1, 2], close: [1, -1] }), /2번째 종가/);
+  assert.match(MDD.checkSeries({ d: [1, 2], close: [null, null] }), /쓸 수 있는 종가/);
+  assert.equal(MDD.checkPrices({ d: [1], close: [1], name: 'QQQ', type: 'ETF', currency: 'USD' }), null);
+  assert.match(MDD.checkPrices({ d: [1], close: [1], name: 'QQQ', type: 'ETF' }), /currency/);
+  assert.equal(MDD.checkIndex({ tickers: [{ code: 'QQQ', file: 'QQQ.json' }] }), null);
+  assert.match(MDD.checkIndex({ tickers: [] }), /비어/);
+  assert.match(MDD.checkIndex({ tickers: [{ code: 'QQQ' }] }), /1번째/);
+  assert.match(MDD.checkIndex({}), /tickers/);
+});

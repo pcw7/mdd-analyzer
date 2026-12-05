@@ -345,6 +345,35 @@
 
   // 데이터가 만들어진 지 며칠 지났는지. 예약 실행은 화~토 아침이라 토요일 데이터가 화요일 아침까지 3일 남짓 정상이고,
   // 그보다 오래됐으면(3.5일 이상) 자동 갱신이 멈춘 것으로 본다. 시각을 못 읽으면 days 는 null
+  // 받은 JSON 이 쓸 만한 모양인지. 문제가 있으면 한글 문장, 없으면 null
+  // 날짜(d)는 오름차순 숫자, 종가(close)는 같은 길이의 숫자(빠진 날은 null 허용, 하나는 있어야 한다)
+  function checkSeries(p) {
+    if (!p || typeof p !== 'object') return '데이터 형식이 올바르지 않아요.';
+    if (!Array.isArray(p.d) || !Array.isArray(p.close)) return '가격 데이터에 날짜(d)·종가(close) 목록이 없어요.';
+    if (!p.d.length) return '가격 데이터가 비어 있어요.';
+    if (p.d.length !== p.close.length) return `가격 데이터의 날짜(${p.d.length}개)와 종가(${p.close.length}개) 수가 맞지 않아요.`;
+    let valid = 0;
+    for (let i = 0; i < p.d.length; i++) {
+      if (!Number.isFinite(p.d[i]) || (i && p.d[i] <= p.d[i - 1])) return `가격 데이터 ${i + 1}번째 날짜가 이상해요.`;
+      const v = p.close[i];
+      if (v != null && (!Number.isFinite(v) || v <= 0)) return `가격 데이터 ${i + 1}번째 종가가 이상해요.`;
+      if (v != null) valid++;
+    }
+    return valid ? null : '가격 데이터에 쓸 수 있는 종가가 없어요.';
+  }
+  function checkPrices(p) {
+    const why = checkSeries(p);
+    if (why) return why;
+    for (const k of ['name', 'type', 'currency']) if (typeof p[k] !== 'string' || !p[k]) return `가격 데이터에 ${k} 가 없어요.`;
+    return null;
+  }
+  function checkIndex(idx) {
+    if (!idx || typeof idx !== 'object' || !Array.isArray(idx.tickers)) return '종목 목록(index.json)에 tickers 가 없어요.';
+    if (!idx.tickers.length) return '종목 목록이 비어 있어요.';
+    const bad = idx.tickers.findIndex((t) => !t || typeof t.code !== 'string' || typeof t.file !== 'string');
+    return bad >= 0 ? `종목 목록 ${bad + 1}번째 항목에 code·file 이 없어요.` : null;
+  }
+
   function dataAge(generatedAt, nowMs, staleDays) {
     const t = Date.parse(generatedAt || '');
     if (!Number.isFinite(t)) return { days: null, stale: false };
@@ -532,5 +561,6 @@
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly, cleanSeries,
     analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge, calendarGrid, overlayPaths, costStats, formatPlan, parsePlan,
+    checkSeries, checkPrices, checkIndex,
   };
 });

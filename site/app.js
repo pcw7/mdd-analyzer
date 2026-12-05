@@ -90,9 +90,15 @@
   }
 
   // kind: 'info' | 'error' | 'compute'(기간 설정 오류 — 설정을 고치면 저절로 지운다)
-  function setStatus(text, kind = 'info') {
+  // retry 를 주면 "다시 시도" 단추를 붙인다 (네트워크 오류·타임아웃·깨진 데이터처럼 다시 받으면 될 수 있는 실패)
+  function setStatus(text, kind = 'info', retry = null) {
     const box = $('status');
     box.textContent = text;
+    if (text && retry) {
+      const btn = el('button', { type: 'button', class: 'mini-btn status-retry', text: '다시 시도' });
+      btn.addEventListener('click', retry);
+      box.append(' ', btn);
+    }
     box.hidden = !text;
     box.classList.toggle('error', !!text && kind !== 'info');
     state.statusKind = text ? kind : '';
@@ -156,29 +162,62 @@
 
   /* ---------- 데이터 불러오기 ---------- */
 
-  async function getJSON(url) {
-    let res;
-    try {
-      res = await fetch(url);
-    } catch {
-      throw new Error(MODE === 'api'
-        ? '서버에 연결하지 못했어요. app.py가 실행 중인지 확인해 주세요.'
-        : '데이터를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
+  // 불러오기: 15초 타임아웃. 네트워크 오류·타임아웃·5xx·깨진 응답은 1초 뒤 한 번 더 받아 본다.
+  // 4xx 는 다시 받아도 같으니 바로 실패. 실패 오류에는 retryable 을 달아 "다시 시도" 단추를 보일지 정한다
+  const FETCH_TIMEOUT = 15000;
+  async function getJSON(url, { retries = 1, timeoutMs = FETCH_TIMEOUT } = {}) {
+    let lastErr = null;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 1000));
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      let res;
+      try {
+        res = await fetch(url, { signal: ctrl.signal });
+      } catch (err) {
+        lastErr = new Error(err && err.name === 'AbortError'
+          ? `${timeoutMs / 1000}초 안에 응답이 없었어요. 잠시 뒤 다시 시도해 주세요.`
+          : MODE === 'api'
+            ? '서버에 연결하지 못했어요. app.py가 실행 중인지 확인해 주세요.'
+            : '데이터를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
+        lastErr.retryable = true;
+        continue;
+      } finally {
+        clearTimeout(timer);
+      }
+      let body = null;
+      try {
+        body = await res.json();
+      } catch {
+        // JSON이 아닌 응답(404 페이지, 잘린 파일 등)
+      }
+      if (!res.ok) {
+        lastErr = new Error((body && body.error) || `데이터를 불러오지 못했어요 (HTTP ${res.status}).`);
+        lastErr.status = res.status;
+        lastErr.retryable = res.status >= 500 || res.status === 429;
+        if (!lastErr.retryable) break;
+        continue;
+      }
+      if (!body) {
+        lastErr = new Error('데이터 형식이 올바르지 않아요.');
+        lastErr.retryable = true;
+        continue;
+      }
+      return body;
     }
-    let body = null;
-    try {
-      body = await res.json();
-    } catch {
-      // JSON이 아닌 응답(404 페이지 등)
-    }
-    if (!res.ok) {
-      const err = new Error((body && body.error) || `데이터를 불러오지 못했어요 (HTTP ${res.status}).`);
-      err.status = res.status;
+    throw lastErr;
+  }
+
+  // 받은 JSON 이 깨졌으면(길이 불일치·키 누락) 오류로 바꾼다. 배포 중에 잠깐 그럴 수 있으니 다시 시도는 열어 둔다
+  const checked = (check) => (body) => {
+    const why = check(body);
+    if (why) {
+      const err = new Error(why);
+      err.retryable = true;
       throw err;
     }
-    if (!body) throw new Error('데이터 형식이 올바르지 않아요.');
     return body;
-  }
+  };
 
   function cached(key, fn) {
     if (!cache.has(key)) {
@@ -212,13 +251,13 @@
 
   async function getPrices(query) {
     if (MODE === 'api') {
-      const prices = await cached(`p:${norm(query)}`, () => getJSON(`api/prices?q=${encodeURIComponent(query)}`));
+      const prices = await cached(`p:${norm(query)}`, () => getJSON(`api/prices?q=${encodeURIComponent(query)}`).then(checked(MDD.checkPrices)));
       const known = findEntry(query);
       return { ...prices, label: known ? known.label : null, code: known ? known.code : query.trim().toUpperCase() };
     }
     const entry = findEntry(query);
     if (!entry) throw new Error(`'${query}'는 이 사이트 종목 목록에 없어요. 종목 목록에서 골라 주세요.`);
-    const prices = await cached(`p:${entry.file}`, () => getJSON(`data/${entry.file}`));
+    const prices = await cached(`p:${entry.file}`, () => getJSON(`data/${entry.file}`).then(checked(MDD.checkPrices)));
     return { ...prices, label: entry.label, code: entry.code };
   }
 
@@ -226,11 +265,11 @@
     if (!currency || currency === 'KRW') return null;
     try {
       if (MODE === 'api') {
-        return await cached(`fx:${currency}`, () => getJSON(`api/fx?currency=${encodeURIComponent(currency)}`));
+        return await cached(`fx:${currency}`, () => getJSON(`api/fx?currency=${encodeURIComponent(currency)}`).then(checked(MDD.checkSeries)));
       }
       const rel = state.catalog && state.catalog.fx && state.catalog.fx[currency];
       if (!rel) return null;
-      return await cached(`fx:${currency}`, () => getJSON(`data/${rel}`));
+      return await cached(`fx:${currency}`, () => getJSON(`data/${rel}`).then(checked(MDD.checkSeries)));
     } catch {
       return null; // 환율이 없어도 현지 통화 기준은 볼 수 있게 한다
     }
@@ -239,11 +278,13 @@
   async function loadCatalog() {
     if (MODE === 'api') return;
     try {
-      state.catalog = await getJSON('data/index.json');
+      state.catalog = await getJSON('data/index.json').then(checked(MDD.checkIndex));
     } catch (err) {
-      throw new Error(err.status === 404
+      const e = new Error(err.status === 404
         ? '아직 데이터가 없어요. python scripts/build_data.py 를 실행하거나, GitHub Actions 배포가 끝났는지 확인해 주세요.'
         : err.message);
+      e.retryable = !!err.retryable;
+      throw e;
     }
   }
 
@@ -312,7 +353,7 @@
       state.raw = null;
       state.viewsKey = '';
       showFailure('불러오지 못했어요');
-      setStatus(err.message, 'error');
+      setStatus(err.message, 'error', err.retryable ? () => load(q) : null);
       return false;
     } finally {
       if (my === state.req) skelClear(false);
@@ -2728,6 +2769,12 @@
     state.preset = $('start').value || $('end').value ? null : 0;
     markPreset();
 
+    await start(p);
+  }
+
+  // 종목 목록을 받은 뒤의 첫 화면. 목록을 못 받으면 "다시 시도" 로 여기부터만 다시 한다
+  async function start(p) {
+    setStatus('');
     skelBegin();
     try {
       await loadCatalog();
@@ -2735,7 +2782,7 @@
       skelClear(true);
       $('watchlist').replaceChildren();
       $('name').textContent = 'MDD 분석기';
-      setStatus(err.message, 'error');
+      setStatus(err.message, 'error', err.retryable ? () => start(p) : null);
       return;
     }
     await skelHold(); // 사이드바 스켈레톤도 보였다면 최소 시간 유지
