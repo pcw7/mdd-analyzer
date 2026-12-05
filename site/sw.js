@@ -1,11 +1,17 @@
-// 서비스 워커: 네트워크 먼저, 실패하면 마지막으로 받아 둔 캐시를 쓴다. 경로는 모두 상대 경로(GitHub Pages 하위 폴더 대응).
-// 앱 파일을 바꿔 배포할 때는 VERSION을 올려 옛 캐시를 지운다.
-const VERSION = 'v6'; // 지형 제거(2026-12-05)
+// 서비스 워커. 경로는 모두 상대 경로(GitHub Pages 하위 폴더 대응).
+// - 앱 파일(셸): 네트워크 먼저, 안 되면 캐시
+// - Chart.js(주소에 버전이 있다)·글꼴: 캐시 먼저, 없으면 네트워크
+// - 데이터(data/): 캐시가 있으면 바로 주고 뒤에서 새로 받아 둔다(stale-while-revalidate). 새 것이 다르면 열린 페이지에 알려 조용히 갈아 끼운다(app.js)
+// - 공유 페이지(s/)는 캐시하지 않는다
+// VERSION 은 배포 때 워크플로가 커밋 해시로 바꿔 넣는다(deploy.yml). 바뀌면 옛 캐시를 지운다. 로컬에서는 'dev'
+const VERSION = 'dev';
 const CACHE = `mdd-${VERSION}`;
 const CHART_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const SHELL = [
   './', 'index.html', 'app.js', 'mdd.js', 'format.js', 'mode.js', 'style.css', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
+  'data/index.json', CHART_CDN,
 ];
 
 self.addEventListener('install', (event) => {
@@ -23,21 +29,60 @@ self.addEventListener('activate', (event) => {
       .then(() => self.clients.claim()));
 });
 
+// 응답이 바뀌었는지는 ETag·Last-Modified 로 본다. 둘 다 없으면 모른다고 보고 알리지 않는다(알림 → 다시 받기 → 알림의 되풀이를 막는다)
+function signature(res) {
+  return res.headers.get('etag') || res.headers.get('last-modified') || '';
+}
+
+function store(req, res) {
+  if (res && (res.ok || res.type === 'opaque')) {
+    const copy = res.clone();
+    caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+  }
+  return res;
+}
+
+function networkFirst(req) {
+  return fetch(req).then((res) => store(req, res))
+    .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || Response.error()));
+}
+
+function cacheFirst(req) {
+  return caches.match(req).then((hit) => hit || fetch(req).then((res) => store(req, res)));
+}
+
+async function staleWhileRevalidate(event, req) {
+  const cache = await caches.open(CACHE);
+  const hit = await cache.match(req, { ignoreSearch: true });
+  const refresh = fetch(req).then(async (res) => {
+    if (!res || !res.ok) return res;
+    await cache.put(req, res.clone());
+    const before = hit ? signature(hit) : '';
+    const after = signature(res);
+    if (before && after && before !== after) {
+      const clients = await self.clients.matchAll({ type: 'window' });
+      for (const c of clients) c.postMessage({ type: 'data-updated', url: req.url });
+    }
+    return res;
+  }).catch(() => null);
+  if (hit) {
+    event.waitUntil(refresh);
+    return hit;
+  }
+  const res = await refresh;
+  return res || Response.error();
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  const sameOrigin = url.origin === self.location.origin;
-  if (!sameOrigin && req.url !== CHART_CDN) return;
-  // 공유 페이지(s/)는 캐시하지 않고 그대로 네트워크에 맡긴다
-  if (sameOrigin && url.pathname.startsWith(new URL('s/', self.registration.scope).pathname)) return;
-
-  event.respondWith(
-    fetch(req).then((res) => {
-      if (res && (res.ok || res.type === 'opaque')) {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-      }
-      return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || Response.error())));
+  if (url.origin !== self.location.origin) {
+    if (req.url === CHART_CDN || FONT_HOSTS.includes(url.hostname)) event.respondWith(cacheFirst(req));
+    return;
+  }
+  const scopePath = (rel) => new URL(rel, self.registration.scope).pathname;
+  if (url.pathname.startsWith(scopePath('s/'))) return;
+  if (url.pathname.startsWith(scopePath('data/'))) event.respondWith(staleWhileRevalidate(event, req));
+  else event.respondWith(networkFirst(req));
 });

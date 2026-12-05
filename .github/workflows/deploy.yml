@@ -47,6 +47,12 @@ jobs:
           python -m pytest -q
           node --test "tests/*.test.js"
 
+      - name: 서비스 워커 버전 = 커밋 해시
+        # 배포마다 sw.js 가 바뀌어 옛 캐시가 지워진다. 손으로 VERSION 을 올릴 필요가 없다
+        run: |
+          sed -i "s/^const VERSION = '[^']*'/const VERSION = '${GITHUB_SHA::8}'/" site/sw.js
+          grep -n "^const VERSION" site/sw.js
+
       - name: 가격 데이터 만들기
         run: |
           owner="${GITHUB_REPOSITORY%/*}"; repo="${GITHUB_REPOSITORY#*/}"

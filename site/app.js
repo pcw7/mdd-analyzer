@@ -2556,6 +2556,38 @@
     const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
     if (MODE !== 'static' || !('serviceWorker' in navigator) || !secure) return;
     navigator.serviceWorker.register('./sw.js').catch(() => {});
+    // 서비스 워커는 데이터를 캐시에서 먼저 주고 뒤에서 새로 받는다. 받은 것이 다르면 알려 주므로 조용히 갈아 끼운다
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'data-updated') scheduleRefresh();
+    });
+  }
+
+  // 새 데이터 알림은 파일마다 오므로 0.8초 모아서 한 번만. 불러오는 중이면 건너뛴다(그 불러오기가 이미 새 것을 받는다)
+  let refreshTimer = null;
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refreshData, 800);
+  }
+  async function refreshData() {
+    if (MODE !== 'static' || !state.raw || document.body.classList.contains('loading')) return;
+    const my = ++state.req;
+    try {
+      cache.clear();
+      await loadCatalog();
+      const raw = await getPrices(state.raw.code);
+      const fx = await getFx(raw.currency);
+      if (my !== state.req) return;
+      updateDataInfo();
+      renderWatchlist();
+      state.raw = raw;
+      state.fx = fx;
+      state.viewsKey = '';
+      render();
+      setStatus('새 데이터로 갱신했어요.');
+      setTimeout(() => { if (state.statusKind === 'info') setStatus(''); }, 4000);
+    } catch {
+      // 다음에 열 때는 새 데이터가 보인다
+    }
   }
 
   // ---------- 화면 테마: 시스템 | 라이트 | 다크 ----------
