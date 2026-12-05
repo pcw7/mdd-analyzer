@@ -734,9 +734,15 @@
     dotEl.style.left = `${(xs(n - 1) / W) * 100}%`;
     dotEl.style.top = `${(ys(dds[n - 1]) / H) * 100}%`;
     box.append(dotEl);
-    if (drawing) {
+    // 맥박 고리는 그려짐(팝)이 끝난 뒤에 시작한다
+    const live = () => dotEl.classList.add('live');
+    if (drawing && !RM.matches) {
       const kids = $('hero-spark').children; // defs, zero, area, line
-      drawHeroSpark(kids[3], kids[2], dotEl);
+      const pop = drawHeroSpark(kids[3], kids[2], dotEl);
+      pop.onfinish = live;
+      pop.oncancel = live;
+    } else {
+      live();
     }
   }
 
@@ -1170,17 +1176,38 @@
     const cover = el('div', { class: 'chart-reveal' });
     box.append(cover);
     const a = queueDraw(cover, [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: DRAW_MS });
-    a.onfinish = () => cover.remove();
-    a.oncancel = () => cover.remove();
+    const done = () => { cover.remove(); placePulse(chart); };
+    a.onfinish = done;
+    a.oncancel = done;
   }
 
   // 히어로 스파크라인: 선 0→500ms 그려짐, 면은 350ms 부터 200ms 페이드, 끝점은 500ms 에 150ms 팝
   function drawHeroSpark(lineEl, areaEl, dotEl) {
-    if (RM.matches) return;
+    if (RM.matches) return null;
     queueDraw(lineEl, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: DRAW_MS });
     queueDraw(areaEl, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: DRAW_MS - 150, easing: 'linear' });
-    queueDraw(dotEl, [{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 150, delay: DRAW_MS, easing: 'ease-out' });
+    return queueDraw(dotEl, [{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 150, delay: DRAW_MS, easing: 'ease-out' });
   }
+
+  // 차트 "현재" 점 맥박: 캔버스를 다시 그리지 않도록 DOM 고리(div.pulse)를 마지막 점 위에 얹는다.
+  // 위치는 레이아웃이 끝날 때마다(update·resize) 갱신하고, 덮개가 접히는 동안·RM·최신이 아닌 구간 끝이면 숨긴다.
+  let pulseInfo = null; // { x, y } 최신 점의 데이터 좌표. 숨길 때는 null
+  function placePulse(ch) {
+    const box = ch && ch.canvas && ch.canvas.parentElement;
+    if (!box) return;
+    let el_ = box.querySelector('.pulse');
+    const a = ch.chartArea;
+    const px = pulseInfo && a ? ch.scales.x.getPixelForValue(pulseInfo.x) : NaN;
+    const py = pulseInfo && a ? ch.scales.y.getPixelForValue(pulseInfo.y) : NaN;
+    const ok = !RM.matches && pulseInfo && !box.querySelector('.chart-reveal')
+      && px >= a.left - 1 && px <= a.right + 1 && py >= a.top - 1 && py <= a.bottom + 1;
+    if (!ok) { if (el_) el_.hidden = true; return; }
+    if (!el_) { el_ = el('div', { class: 'pulse', 'aria-hidden': 'true' }); box.append(el_); }
+    el_.style.left = `${px}px`;
+    el_.style.top = `${py}px`;
+    el_.hidden = false;
+  }
+  const pulsePlugin = { id: 'pulse', afterLayout(ch) { placePulse(ch); } };
 
   function renderChart(view, cur, thresholds, buy) {
     const cmpData = state.chartMode === 'dd' ? getCompareData(view) : null;
@@ -1222,6 +1249,8 @@
     c.surfaceAlpha = hexToRgba(c.surface, 0.9);
     c.band = hexToRgba(c.text, 0.06);
     hiRange = null; tapped = null; linkKey = null;
+    // 맥박: 보이는 범위의 끝이 실제 최신 날짜일 때만(주 종목만)
+    pulseInfo = sr.days[n - 1] === state.raw.d[state.raw.d.length - 1] ? { x: pts[n - 1].x, y: pts[n - 1].y } : null;
 
     // y 눈금: 둥근 간격 4~7개, 맨 아래 눈금은 가장 깊은 값(최대 하락·기준선)보다 아래
     const deepest = Math.min(s.mdd * 100, cmpData ? cmpData.cmp.summary.mdd * 100 : 0, ...thresholds.map((t) => t.level * 100), buy ? buy.level : 0);
@@ -1407,7 +1436,7 @@
           },
         },
       },
-      plugins: [overlayPlugin, crosshairPlugin, glowPlugin],
+      plugins: [overlayPlugin, crosshairPlugin, glowPlugin, pulsePlugin],
     };
     // 인스턴스를 유지하고 data·options 만 바꿔 한 프레임도 비지 않게 갱신한다(없을 때만 새로 만든다)
     if (chart) {
@@ -1419,6 +1448,7 @@
       chart = new Chart($('chart'), cfg);
     }
     if (drawing) revealChart(box);
+    placePulse(chart);
   }
 
   /* ---------- 표 ---------- */
