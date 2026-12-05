@@ -195,6 +195,9 @@ button, input { font: inherit; color: inherit; }
   [data-theme="system"] .hero--buy { --glow-a: .11; }
   [data-theme="system"] .hero--below { --glow-a: .09; }
 }
+/* 3D 1단계-1 히어로 tilt — app.js 가 data-tilt 와 --rx/--ry 를 넣을 때만 적용(터치·모션 줄이기는 정적). transform 만이라 레이아웃은 그대로. 움직이는 동안은 transition 없이 즉시 따라오고, 나가면 원위치로 돌아감. 그림자는 페인트 비용 때문에 생략 */
+#hero[data-tilt] { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+#hero[data-tilt="rest"] { transition: transform var(--t-base) var(--ease); }
 @keyframes hero-glow { from { transform: translate3d(-10%, calc(-50% - 2%), 0); } to { transform: translate3d(10%, calc(-50% + 2%), 0); } }
 @media (prefers-reduced-motion: no-preference) { .hero::after { animation: hero-glow 8s ease-in-out alternate infinite; } }
 .hero-id { min-width: 0; padding-right: 72px; }

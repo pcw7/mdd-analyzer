@@ -45,7 +45,7 @@
 각 항목은 끝나면 커밋·푸시하고, 캡처로 확인한 뒤 체크해요. 크기: S(반나절 이하) · M(하루) · L(이틀).
 
 ### 1단계 — 입체감 CSS (S)
-- [ ] **히어로 tilt** — `#hero` 에 `perspective(900px)` 와 포인터 위치 기준 `rotateX/Y` 최대 3°(pointermove, rAF 묶음, 포인터가 나가면 200ms 로 원위치). `(hover: hover) and (pointer: fine)` 에서만, 동작 줄이기면 없음. (S)
+- [x] **히어로 tilt** — `#hero` 에 `perspective(900px)` 와 포인터 위치 기준 `rotateX/Y` 최대 3°(pointermove, rAF 묶음, 포인터가 나가면 200ms 로 원위치). `(hover: hover) and (pointer: fine)` 에서만, 동작 줄이기면 없음. (S)
 - [ ] **카드 층 그림자** — `.card`·`.kpi` 에 두 겹 그림자(가까운 선명한 그림자 + 먼 흐린 그림자)로 떠 있는 느낌, 호버 시 2px lift. 다크·라이트 토큰으로. (S)
 
 ### 2단계 — 지형 데이터 (S)
