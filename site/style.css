@@ -41,7 +41,7 @@
   --row: 34px;
   --sidebar-width: 248px;
 
-  --font: "Geist", "Noto Sans KR", system-ui, sans-serif;
+  --font: "Geist", "Noto Sans KR", system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; /* 한글 시스템 글꼴을 이름으로: 웹 글꼴 전·부분집합 밖 글자를 글자마다 대체 글꼴 찾기 없이 그린다(3차 폰 성능) */
   --fs-title: 24px;
   --fs-section: 16px;
   --fs-lead: 32px;
@@ -213,7 +213,7 @@ button, input { font: inherit; color: inherit; }
 .spark-dot { transform-origin: center; position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--accent-color); }
 .hero-share { margin-top: 0; position: absolute; top: var(--space-3); left: auto; right: var(--space-3); }
 /* 히어로 발치(3차 1단계-2): 설명 문장과 작은 줄(최고가 · 날짜 · 회복까지 · 기간 · 거래일)은 낙폭 자 아래로. 숫자·결론 위에서 자리를 먹지 않는다 */
-.hero-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-4); margin-top: calc(-1 * var(--space-2)); }
+.hero-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-4); margin-top: calc(-1 * var(--space-2)); min-height: 18px; /* 발견·도장 한 줄 자리(빈 상태에서도) — 내용이 오면서 아래가 밀리지 않게(데스크톱 CLS 0.04) */ }
 .finding { margin: 0; color: var(--muted); font-size: 13px; line-height: 18px; }
 .finding strong { color: var(--text); font-weight: 500; }
 .stamp { margin: 0; color: var(--faint); font-size: var(--fs-small); line-height: 18px; }
@@ -226,6 +226,7 @@ button, input { font: inherit; color: inherit; }
 /* 툴바 한 줄: 왼쪽 기간 칩 + 날짜, 오른쪽 통화 · 배당 반영 · 비교 */
 .filters-main, .filters-side { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); min-width: 0; }
 .filters-side { margin-left: auto; }
+.filters-side .segmented[hidden] { display: flex; visibility: hidden; } /* 통화 토글 자리를 처음부터 둔다: 데이터 뒤에 나타나면 오른쪽 정렬 그룹이 왼쪽으로 자라며 밀린다(데스크톱 CLS). 폰은 접는다(아래) */
 .filters .segmented button { height: calc(var(--control-height) - 4px); }
 .segmented {
   display: inline-flex; width: max-content; max-width: 100%;
@@ -514,6 +515,7 @@ tr.buy .meter > span { background: var(--ink); }
     visibility: hidden; opacity: 0; transform: translateY(8px);
     transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease), visibility 0s linear var(--t-base);
   }
+  body.sheet-parked .sidebar { content-visibility: hidden; } /* 닫힌 시트(종목 15행 + 스파크라인)는 레이아웃에서 뺀다. 전환이 끝난 뒤 app.js 가 건다(3차 폰 성능) */
   body.sheet-open { overflow: hidden; }
   body.sheet-open .sidebar { visibility: visible; opacity: 1; transform: none; transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease); }
   .sheet-close { display: inline-flex; margin-left: auto; height: 36px; padding: 0 12px; border: 1px solid var(--control); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; }
@@ -572,6 +574,7 @@ tr.buy .meter > span { background: var(--ink); }
   .hero-id { min-height: 58px; }
   .hero-foot { min-height: 74px; } /* 발견 두 줄 + 도장 두 줄 자리 */
   .filters-side { margin-left: 0; flex-wrap: nowrap; }
+  .filters-side .segmented[hidden] { display: none; }
   .filters-side > * { white-space: nowrap; flex: none; }
   .filters-side > .compare-box { flex: 1 1 0; min-width: 0; }
   .compare-box select, .compare-box input { flex: 1 1 0; width: 0; min-width: 0; max-width: none; }
@@ -678,7 +681,7 @@ tr.buy .meter > span { background: var(--ink); }
 /* 비교 칩(2차 디자인 5단계-3): 알약 모양 셀렉트, 비교 중이면 앞에 주황 점(차트의 비교 선 색) */
 .compare-box { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-small); }
 .compare-box select, .compare-box input {
-  height: var(--control-height, 32px); max-width: 150px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px;
+  height: var(--control-height, 32px); width: 150px; max-width: 150px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; /* 너비 고정: 항목이 채워질 때 자라며 옆을 밀지 않게 */
   background: none; color: var(--text); font: inherit;
 }
 .compare-box select:hover, .compare-box input:hover { border-color: var(--control); }
@@ -699,25 +702,27 @@ tr.buy .meter > span { background: var(--ink); }
 .sk-line { height: 12px; }
 .sk-row { pointer-events: none; }
 body.skel #result { opacity: 1; }
-body.fontwait #hero > *, body.fontwait #result { visibility: hidden; } /* 3차 폰 성능: 데이터는 왔는데 글꼴이 아직이면(fontsSettled) 그 동안 가린다. 자리는 그대로 */
 body.skel #finding, body.skel #symbol-meta { border-radius: var(--radius); background: var(--raised); }
-body.skel #finding { width: 45%; height: 22px; }
+body.skel #finding { width: 45%; height: 18px; } /* 실제 한 줄(13px 글자) 높이와 같게 — 22px 이면 공개 때 아래가 4px 올라간다 */
 body.skel #symbol-meta { width: 30%; height: 16px; }
 body.skel #result .grid > :not(.chart-panel):not(.levels-panel), body.staging #result .grid > :not(.chart-panel):not(.levels-panel) { display: none; } /* staging: 첫 로드에서 표 넷이 다음 태스크에 그려지는 동안(3차 6단계) */
 body.skel #result .panel { pointer-events: none; }
 .chart-box.pending::after, body.skel .chart-box::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); background-color: var(--raised); background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent); background-size: 200% 100%; animation: sk-shimmer 1.2s linear infinite; }
 body.skel .level-price { width: 72px; height: 18px; margin: 3px 0; border-radius: var(--radius-control); background-color: var(--raised); background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent); background-size: 200% 100%; animation: sk-shimmer 1.2s linear infinite; }
-body.skel .level-sub { width: 60%; height: 28px; margin: 8px 0 2px; border-radius: var(--radius-control); background-color: var(--raised); }
+body.skel .level-sub { width: 60%; height: 48px; margin: 6px 0 0; border-radius: var(--radius-control); background-color: var(--raised); } /* 실제 설명 세 줄(48px) + margin-top 6 과 같게 */
 @media (max-width: 860px) { .sk-value { height: 24px; } }
 @media (prefers-reduced-motion: reduce) {
   .sk, .chart-box.pending::after, body.skel .chart-box::after, body.skel .level-price { animation: none; background-image: none; }
 }
 body.skel .hero { min-height: 164px; }
 body.skel .hero-now > *, body.skel .hero-spark > *, body.skel .hero-share { visibility: hidden; }
-body.skel .hero-now::after, body.skel .hero-spark::after { content: ""; display: block; border-radius: var(--radius); background-color: var(--raised); }
+/* 스켈레톤 블록은 빈 자식 위에 겹쳐 그린다(absolute) — 블록이 높이를 더하면 내용이 올 때 아래가 밀린다(3차 폰 성능: 스파크 +68/+84px 였다) */
+body.skel .hero-now, body.skel .hero-spark { position: relative; }
+body.skel .hero-now::after, body.skel .hero-spark::after { content: ""; position: absolute; left: 0; top: 0; border-radius: var(--radius); background-color: var(--raised); }
 body.skel .hero-now::after { width: 70%; height: 90px; }
-body.skel .hero-spark::after { height: 64px; }
-@media (max-width: 860px) { body.skel .hero { min-height: 260px; } body.skel .hero-spark::after { height: 48px; } }
+body.skel .hero-spark::after { right: 0; bottom: 0; }
+body.skel .kpi { box-sizing: border-box; height: 106px; overflow: hidden; } /* 실제 KPI 카드 높이(데스크톱 106 · 폰 120)에 맞춘다 */
+@media (max-width: 860px) { body.skel .hero { min-height: 260px; } body.skel .kpi { height: 120px; } }
 .kpi-label:has(> .sk), .kpi-value:has(> .sk), .kpi-sub:has(> .sk) { display: flow-root; } /* 블록 마진이 부모 밖으로 새지 않게 */
 body.skel #base-hint { min-height: 32px; }
 body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); } /* 안내는 유지하되 자리는 차지하지 않게 */
@@ -793,6 +798,7 @@ body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padd
   border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--muted);
   font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; white-space: nowrap;
 }
+.period[hidden] { display: none; } /* '직접' 은 칩이 그려질 때 함께 나타난다(index.html 의 hidden) — .period 의 display 가 UA 의 [hidden] 을 덮으므로 */
 .period:hover { color: var(--text); border-color: var(--control); }
 .period[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: 500; }
 .period[aria-pressed="true"] .period-ret { color: inherit; }

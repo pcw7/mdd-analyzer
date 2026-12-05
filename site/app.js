@@ -158,15 +158,22 @@
 
   function skelBegin() {
     if (state.raw || skel.timer || skel.shownAt) return;
-    skel.timer = setTimeout(() => {
+    skel.timer = setTimeout(skelShow, 500);
+  }
+
+  // 스켈레톤을 지금 띄운다 — skelBegin 의 타이머, 또는 데이터는 왔는데 글꼴을 기다려야 할 때(force)
+  function skelShow(force) {
       skel.timer = 0;
-      if (state.raw) return;
+      if ((state.raw && force !== true) || skel.shownAt) return;
       skel.shownAt = Date.now();
       document.body.classList.add('skel');
       const blk = (cls, w) => el('span', { class: `sk ${cls}`, style: { width: w } });
       if (!$('watchlist').childElementCount) {
-        $('watchlist').replaceChildren(...['70%', '55%', '64%', '48%', '60%', '52%', '66%', '58%'].map((w) =>
-          el('div', { class: 'watch sk-row', 'aria-hidden': 'true' }, blk('sk-line', w), blk('sk-line', '28px'))));
+        // 줄 수는 실제 목록과 같게(목록이 이미 왔으면) — 바뀔 때 아래 꼬리말이 밀리지 않게(데스크톱 CLS). 아직 모르면 8줄
+        const n = Math.max(1, Math.min(entries().length || 8, 15));
+        const widths = ['70%', '55%', '64%', '48%', '60%', '52%', '66%', '58%'];
+        $('watchlist').replaceChildren(...Array.from({ length: n }, (_, i) =>
+          el('div', { class: 'watch sk-row', 'aria-hidden': 'true' }, blk('sk-line', widths[i % widths.length]), blk('sk-line', '28px'))));
       }
       if (!$('kpis').childElementCount) {
         $('kpis').replaceChildren(...['55%', '60%', '50%', '58%'].map((w) =>
@@ -176,7 +183,6 @@
             el('div', { class: 'kpi-sub' }, ...Array.from({ length: 3 }, (_, n) => blk('sk-label', n === 0 ? '90%' : '65%'))))));
       }
       $('result').hidden = false;
-    }, 500);
   }
 
   // 스켈레톤이 보이고 있었다면 최소 유지 시간(300ms)이 찰 때까지 기다린다
@@ -367,19 +373,21 @@
     }, 7 * 28 + 200 + 50);
   }
 
-  // 3차 폰 성능: 첫 그림은 글꼴이 온 뒤에 드러낸다. 데이터가 미리받기로 글꼴보다 먼저 오면 시스템 글꼴로 그려진 뒤 글꼴이 바뀌면서
-  // 글자 폭이 달라 줄이 밀리고(CLS) 화면 전체가 다시 레이아웃된다. 글꼴 CSS 도착(index.html 의 __fontCssReady) → 화면 위쪽 글자가 쓰는
-  // 조각(Google Fonts 는 한글을 조각으로 나눠 준다)까지 기다리되, CSS 1.5초 · 조각 2초를 넘기지 않는다. 두 번째 방문부터는 캐시에서 바로 온다.
-  // 히어로는 스켈레톤 동안 visibility:hidden 이라 레이아웃은 되고(조각 로드가 시작된다) 보이지는 않는다
+  // 3차 폰 성능: 첫 그림은 글꼴이 온 뒤에 한 번만 그린다. 데이터가 미리받기로 글꼴보다 먼저 오면 시스템 글꼴로 그려진 뒤 글꼴이 바뀌면서
+  // 글자 폭이 달라 줄이 밀리고(CLS) 화면 전체가 다시 레이아웃된다. 글꼴 CSS 도착(index.html 의 __fontCssReady) → 글꼴 파일(사이트 글자만 담은
+  // 부분집합, 가족마다 한 파일)까지 기다리되, CSS 1.5초 · 글꼴 2초를 넘기지 않는다. 두 번째 방문부터는 캐시에서 바로 온다.
+  // 기다리는 동안 보일 게 없으면(데이터가 스켈레톤 500ms 전에 왔다) 스켈레톤을 바로 띄운다
+  const FONT_PROBE = [['Noto Sans KR', '한'], ['Geist', 'A']];
+  function fontsReady() {
+    return !!window.__fontCssAt && FONT_PROBE.every(([family, ch]) => document.fonts.check(`400 16px "${family}"`, ch));
+  }
   async function fontsSettled() {
     if (!document.fonts || !document.fonts.load) return;
+    if (fontsReady()) return;
+    if (!skel.shownAt) skelShow(true);
     const until = (ms) => new Promise((r) => setTimeout(r, ms));
     if (window.__fontCssReady) await Promise.race([window.__fontCssReady, until(1500)]); // 막힌 환경은 onerror 로 바로 풀린다
-    const text = ['hero', 'filters', 'kpis'].map((id) => $(id).textContent).join('');
-    const loads = [];
-    for (const family of ['Noto Sans KR', 'Geist']) {
-      for (const w of ['400', '500', '700']) loads.push(document.fonts.load(`${w} 16px "${family}"`, text).catch(() => null));
-    }
+    const loads = FONT_PROBE.map(([family, ch]) => document.fonts.load(`400 16px "${family}"`, ch).catch(() => null));
     await Promise.race([Promise.all(loads), until(2000)]);
     performance.mark('mdd:fonts');
   }
@@ -422,18 +430,15 @@
         // 크로스페이드(200ms)가 끝난 뒤에 그려짐 시작 → 두 모션이 순차. 그 사이 선은 숨긴 상태로 대기
         t.finished.then(playDraw, playDraw);
       } else {
+        if (!hadPrev) {
+          await fontsSettled(); // 첫 그림은 글꼴이 온 뒤에 한 번만 그린다(시스템 글꼴로 그렸다 바꾸면 줄이 밀리고 전부 다시 레이아웃)
+          if (my !== state.req) return false;
+        }
         cancelDraw();
         drawing = true;
         let staged = null;
         chartHold = !hadPrev;
         try { staged = render(!hadPrev); } finally { drawing = false; }
-        if (!hadPrev) {
-          // 스켈레톤(500ms 뒤에 뜬다)보다 데이터가 먼저 왔으면(미리받기) 글꼴을 기다리는 동안 히어로·결과를 fontwait 로 가린다
-          const bare = !skel.shownAt;
-          if (bare) document.body.classList.add('fontwait');
-          try { await fontsSettled(); } finally { if (bare) document.body.classList.remove('fontwait'); }
-          if (my !== state.req) return false;
-        }
         playDraw();
         if (!hadPrev) { // 글꼴까지 왔으니 드러낸다: 스켈레톤을 걷고 카드 등장 시작. Chart.js 와 서비스 워커는 이제부터
           skelClear(false); startIntro();
@@ -1004,6 +1009,7 @@
     const box = $('presets');
     for (const b of box.querySelectorAll('.period[data-years], .period[data-start]')) b.remove();
     const custom = $('custom-range');
+    custom.hidden = false; // 칩과 함께 나타난다(3차 폰 성능: 홀로 보이다 칩이 앞에 끼면 멀리 밀려 CLS 가 커진다)
     const fmtRet = (v) => signedPct(v, Math.abs(v) >= 1 ? 0 : 1); // 100% 넘으면 소수 없이
     for (const p of MDD.periodStats(raw.d, closeArr)) {
       if (p.ret == null) continue;
@@ -2901,8 +2907,12 @@
     }
   }
 
+  let sheetPark = 0;
   function openSheet(open) {
     const wasOpen = document.body.classList.contains('sheet-open');
+    clearTimeout(sheetPark);
+    if (open) document.body.classList.remove('sheet-parked'); // 닫혀 있는 동안은 content-visibility: hidden 으로 레이아웃에서 빼 둔다(3차 폰 성능)
+    else sheetPark = setTimeout(() => { if (!document.body.classList.contains('sheet-open')) document.body.classList.add('sheet-parked'); }, 250);
     document.body.classList.toggle('sheet-open', open);
     for (const node of document.querySelectorAll('.phonebar, #main, #tabbar')) node.inert = open;
     if (!open && wasOpen) $('menu-toggle').focus();
@@ -3261,6 +3271,7 @@
       return;
     }
     await skelHold(); // 사이드바 스켈레톤도 보였다면 최소 시간 유지
+    await fontsSettled(); // 사이드바(데이터 기준 줄·종목 목록)도 글꼴이 온 뒤에 한 번만 그린다 — 시스템 글꼴로 그렸다 바꾸면 글자 폭이 달라 밀린다(데스크톱 CLS)
     updateDataInfo();
     renderWatchlist();
     await loadCompare(p.get('compare'));
@@ -3283,5 +3294,6 @@
   window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
   updateOnlineBadge();
   scheduleServiceWorker(6000); // 첫 공개 뒤(load 에서 1초) 또는 늦어도 6초 뒤 — 사전 캐시가 첫 그림(LCP)과 대역폭을 다투지 않게(3차 폰 성능)
+  document.body.classList.add('sheet-parked'); // 폰: 닫힌 종목 시트는 레이아웃에서 뺀다(style.css 의 content-visibility). openSheet 가 푼다
   init();
 })();
