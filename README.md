@@ -14,6 +14,7 @@ GitHub Pages에 올려서 브라우저로 볼 수 있고, 내 PC에서 실행하
 | `site/` | 웹사이트 (GitHub Pages에 그대로 올라가는 폴더) |
 | `site/mdd.js` | MDD·분포·하락장 계산 로직 |
 | `site/format.js` | 숫자·날짜·기간을 화면 글자로 바꾸는 함수 |
+| `scripts/share_cards.py` | 종목별 공유 페이지(OG 메타)와 카드 이미지를 배포 때 만든다 |
 | `site/data/` | 가격 데이터 (자동 생성, 저장소에는 올리지 않음) |
 | `tickers.json` | 사이트에 넣을 종목 목록 |
 | `scripts/build_data.py` | `tickers.json`의 종목 데이터를 야후 파이낸스에서 받아 `site/data/`에 저장 |
@@ -47,6 +48,12 @@ GitHub Pages에 올려서 브라우저로 볼 수 있고, 내 PC에서 실행하
 
 시크릿이 없으면 보내지 않고 Actions 로그에 "보냈을 내용"만 남겨요. 기준은 사이트 기본값(−15 · −20 · −35%, 저점매수 구간)이에요.
 직접 돌려 보려면: `node scripts/alerts.js --prev https://pcw7.github.io/mdd-analyzer/data/index.json`
+
+## 종목 링크 공유하기
+
+`https://pcw7.github.io/mdd-analyzer/s/QQQ/` 처럼 **s/종목코드/** 링크를 카카오톡·텔레그램에 붙이면 현재 하락률·고점·현재가·최대 낙폭이
+적힌 카드가 미리보기로 보여요. 링크를 열면 바로 그 종목 화면으로 넘어가요. 카드는 배포 때마다 종목별로 다시 만들어요(`scripts/share_cards.py`,
+한글 글꼴은 Actions에서 나눔고딕을 설치해 써요). 폴더 이름은 데이터 파일 이름 규칙과 같아요(예: `GC=F` → `GC_F`, `^KS11` → `idx-KS11`).
 
 ## 종목 바꾸기
 

@@ -9,6 +9,7 @@ GitHub Actions가 매일 실행하며, 직접 실행해도 된다:
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sys
@@ -20,7 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import data  # noqa: E402
+from scripts import share_cards  # noqa: E402
 
+SITE_URL = os.environ.get("SITE_URL") or "https://pcw7.github.io/mdd-analyzer/"
 TICKERS_FILE = ROOT / "tickers.json"
 OUT_DIR = ROOT / "site" / "data"
 RETRIES = 3  # 야후가 잠시 막으면(429) 몇 초 뒤 다시 시도한다: 5초 → 10초 → 20초
@@ -67,6 +70,12 @@ def build(tickers: list[dict], out_dir: Path = OUT_DIR, sleep=time.sleep) -> dic
         if out_dir.exists():
             shutil.rmtree(out_dir)
         tmp_dir.rename(out_dir)
+        try:  # 공유 페이지(OG)는 덤이라 실패해도 빌드는 멈추지 않는다
+            index = json.loads((out_dir / "index.json").read_text(encoding="utf-8"))
+            n = share_cards.write_share_pages(index, out_dir.parent, SITE_URL, data_dir=out_dir)
+            print(f"공유 페이지 {n}개 → {out_dir.parent / 's'}")
+        except Exception as exc:
+            print(f"⚠ 공유 페이지 만들기 실패(무시): {exc}")
     else:
         shutil.rmtree(tmp_dir)
     return result

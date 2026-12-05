@@ -37,7 +37,7 @@ test('formatMessage: 한글 문장과 사이트 링크', () => {
   assert.match(text, /QQQ가 기준2\(−20%\) 아래로 내려왔어요/);
   assert.match(text, /607\.73/);
   assert.match(text, /−21\.0%/);
-  assert.match(text, /https:\/\/example\.test\/\?code=QQQ$/);
+  assert.match(text, /https:\/\/example\.test\/\?q=QQQ$/);
   assert.equal(alerts.formatMessage([]), '');
 });
 

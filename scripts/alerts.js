@@ -53,7 +53,7 @@ function formatMessage(items, { date, site, warnings = [] } = {}) {
       + `기준가 ${FMT.money(it.price, it.cur)} · 현재 ${FMT.money(it.lastClose, it.cur)} (${FMT.pct(it.dd)})`,
     );
   }
-  if (site && items.length) lines.push(`${site}?code=${encodeURIComponent(items[0].code)}`);
+  if (site && items.length) lines.push(`${site}?q=${encodeURIComponent(items[0].code)}`);
   if (warnings.length) {
     lines.push('⚠ 데이터 점검');
     for (const w of warnings) {
