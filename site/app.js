@@ -226,6 +226,7 @@
     const my = ++state.req;
     setStatus(`${q.toUpperCase()} 불러오는 중…`);
     document.body.classList.add('loading');
+    $('result').setAttribute('aria-busy', 'true');
     try {
       const raw = await getPrices(q);
       const fx = await getFx(raw.currency);
@@ -251,7 +252,10 @@
       setStatus(err.message, 'error');
       return false;
     } finally {
-      if (my === state.req) document.body.classList.remove('loading');
+      if (my === state.req) {
+        document.body.classList.remove('loading');
+        $('result').removeAttribute('aria-busy');
+      }
     }
   }
 
@@ -366,6 +370,7 @@
     renderEpisodes(view, ladderRows);
     renderYearly(view, cur);
     markWatch();
+    updateScrollHints();
   }
 
   function renderControls(views) {
@@ -865,8 +870,19 @@
     }
   }
 
+  // 가장자리 흐림: 표가 옆으로 더 밀릴 때만 보인다
+  function updateScrollHints() {
+    for (const box of document.querySelectorAll('.scroll-hint')) {
+      const wrap = box.firstElementChild;
+      box.classList.toggle('more-right', wrap.scrollWidth - wrap.clientWidth - wrap.scrollLeft > 1);
+    }
+  }
+
   function openSheet(open) {
+    const wasOpen = document.body.classList.contains('sheet-open');
     document.body.classList.toggle('sheet-open', open);
+    for (const node of document.querySelectorAll('.phonebar, #main')) node.inert = open;
+    if (!open && wasOpen) $('menu-toggle').focus();
     $('menu-toggle').setAttribute('aria-expanded', String(open));
     if (open) $('q').focus();
   }
@@ -990,6 +1006,8 @@
       render();
     });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+    window.addEventListener('resize', updateScrollHints);
+    for (const wrap of document.querySelectorAll('.table-wrap')) wrap.addEventListener('scroll', updateScrollHints, { passive: true });
 
     const p = new URLSearchParams(location.search);
     $('start').value = p.get('start') || '';
