@@ -177,6 +177,26 @@ button, input { font: inherit; color: inherit; }
 .hero--buy::before { background: linear-gradient(90deg, color-mix(in srgb, var(--accent-color) 10%, transparent), transparent 75%); }
 .hero--below::before { background: linear-gradient(90deg, color-mix(in srgb, var(--warning) 8%, transparent), transparent 75%); }
 .hero > * { position: relative; }
+/* 7단계-6 히어로 배경 흐름 — 상태색 글로우가 8초 주기로 천천히 떠다닌다. transform 만 움직임. 동작 줄이기면 애니메이션 없이 중앙에 정지 */
+.hero { overflow: hidden; isolation: isolate; --glow-a: .14; --glow-c: var(--accent-color); }
+.hero--buy { --glow-a: .22; }
+.hero--below { --glow-a: .18; --glow-c: var(--warning); }
+[data-theme="light"] .hero { --glow-a: .07; }
+[data-theme="light"] .hero--buy { --glow-a: .11; }
+[data-theme="light"] .hero--below { --glow-a: .09; }
+.hero::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  width: 60%; aspect-ratio: 1; right: -8%; top: 50%; transform: translate3d(0, -50%, 0);
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, color-mix(in srgb, var(--glow-c) calc(var(--glow-a) * 100%), transparent), transparent 60%);
+}
+@media (prefers-color-scheme: light) {
+  [data-theme="system"] .hero { --glow-a: .07; }
+  [data-theme="system"] .hero--buy { --glow-a: .11; }
+  [data-theme="system"] .hero--below { --glow-a: .09; }
+}
+@keyframes hero-glow { from { transform: translate3d(-10%, calc(-50% - 2%), 0); } to { transform: translate3d(10%, calc(-50% + 2%), 0); } }
+@media (prefers-reduced-motion: no-preference) { .hero::after { animation: hero-glow 8s ease-in-out alternate infinite; } }
 .hero-id { min-width: 0; padding-right: 72px; }
 .hero h1 { font-size: var(--fs-title); line-height: 30px; font-weight: 500; letter-spacing: -0.01em; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-2); }
