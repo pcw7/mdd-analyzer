@@ -23,7 +23,6 @@
   --chart-1-fill: rgba(45, 212, 191, 0.18);
   --chart-fill-top: rgba(45, 212, 191, 0.18);   /* 면 그라데이션(위→아래), 라이트는 같은 값 = 평면 */
   --chart-fill-bottom: rgba(45, 212, 191, 0);
-  --chart-glow: rgba(45, 212, 191, 0.35);       /* 선 글로우(다크 전용) */
   --chart-2: #f0a050;       /* 비교 종목 전용 */
   --positive: #ff6f64;      /* 이익·상승(한국식 빨강) */
   --negative: #6ea3ff;      /* 손실·하락(한국식 파랑) */
@@ -64,7 +63,6 @@
   --ink: #141414; --accent-color: #0f9d8a;
   --chart-1: #0f9d8a; --chart-1-fill: rgba(15, 157, 138, 0.10);
   --chart-fill-top: rgba(15, 157, 138, 0.10); --chart-fill-bottom: rgba(15, 157, 138, 0.10);
-  --chart-glow: rgba(0, 0, 0, 0);
   --chart-2: #c96400;
   --positive: #c8281e; --negative: #1a5cc2;
   --warning: #8f5200; --warning-bg: #fff3df;
@@ -80,7 +78,6 @@
     --ink: #141414; --accent-color: #0f9d8a;
     --chart-1: #0f9d8a; --chart-1-fill: rgba(15, 157, 138, 0.10);
     --chart-fill-top: rgba(15, 157, 138, 0.10); --chart-fill-bottom: rgba(15, 157, 138, 0.10);
-    --chart-glow: rgba(0, 0, 0, 0);
     --chart-2: #c96400;
     --positive: #c8281e; --negative: #1a5cc2;
     --warning: #8f5200; --warning-bg: #fff3df;

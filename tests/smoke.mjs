@@ -88,7 +88,7 @@ try {
 
   await send('Page.navigate', { url: `${BASE}?q=${encodeURIComponent(first)}${second ? `&compare=${encodeURIComponent(second)}` : ''}` });
   check(`첫 종목 로드(${first})`, await waitFor(LOADED, 25000));
-  check('차트 렌더', (await ev(`!!window.Chart && !!Chart.getChart('chart') && Chart.getChart('chart').data.datasets[0].data.length > 10`)) === true);
+  check('차트 렌더', (await ev(`!!window.Chart && !!Chart.getChart('chart') && Chart.getChart('chart').data.datasets.reduce((n, d) => n + d.data.length, 0) > 10`)) === true);
   if (second) check(`비교 종목(${second})`, await waitFor(`document.getElementById('dist').classList.contains('cmp') || document.getElementById('compare-note').textContent.length > 0`, 10000));
 
   await ev(`document.querySelector('#presets button[data-years="5"]').click()`);

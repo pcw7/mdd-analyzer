@@ -1406,24 +1406,6 @@
     },
   };
 
-  // 주 선에만 은은한 글로우(다크 전용: 라이트는 글로우 색이 투명이라 건너뜀). 선을 그릴 때만 적용하고 복원한다
-  // 색은 options.plugins.glow.color 로 받는다(인스턴스를 유지하므로 options 갱신으로 테마 전환에 따라온다)
-  const glowPlugin = {
-    id: 'glow',
-    beforeDatasetDraw(chart, args, opts) {
-      if (!opts.color || args.index !== 0) return;
-      chart.ctx.save();
-      chart.ctx.shadowColor = opts.color; chart.ctx.shadowBlur = 12;
-    },
-    afterDatasetDraw(chart, args, opts) {
-      if (!opts.color || args.index !== 0) return;
-      chart.ctx.restore();
-    },
-  };
-  // 알파가 0 보다 큰 rgba 만 글로우로 친다(라이트는 투명)
-  function glowColor(color) {
-    return /rgba?\(.*?(?:,\s*0\.\d*[1-9]|,\s*1)\s*\)/.test(color || '') ? color : '';
-  }
   function hexToRgba(hex, alpha) {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex);
     if (!m) return hex;
@@ -1625,7 +1607,6 @@
     o.scales.y.ticks.stepSize = step;
     o.plugins.overlay = { lines: [], notes: [], colors: c, off: true };
     o.plugins.crosshair = { ...o.plugins.crosshair, off: true };
-    o.plugins.glow = { color: '' };
     o.plugins.legend = { display: false };
     if (o.plugins.decimation) o.plugins.decimation.enabled = false;
     const parts = [`고점 이후 ${span(maxDays)}까지`, `과거 ${ov.count}번(회색)`, '중앙값(점선)', ov.current ? '현재(청록)' : '지금은 고점이라 현재 선이 없어요'];
@@ -1673,17 +1654,29 @@
     const pts = new Array(n);
     for (let i = 0; i < n; i++) pts[i] = { x: sr.days[i] * 864e5, y: priceMode ? sr.close[i] : sr.dd[i] * 100, c: sr.close[i], d: sr.dd[i] * 100 };
 
+    // 2차 디자인 2단계: 지금 하락장의 시작 = 보이는 구간의 최고가 날. 그 앞은 과거(회색), 그 뒤는 지금(청록). 고점 한 점을 함께 가져 이어진다
+    const athI = Math.max(0, sr.days.indexOf(s.ath_day));
+    const pastPts = pts.slice(0, athI + 1);
+    const curPts = pts.slice(athI);
+
     const cmpPts = cmpData ? cmpData.cmp.series.days.map((d, i) => ({
       x: d * 864e5, y: cmpData.cmp.series.dd[i] * 100, c: cmpData.cmp.series.close[i], d: cmpData.cmp.series.dd[i] * 100,
     })) : null;
+    // 비교 종목도 같은 규칙으로 자기 최근 고점에서 나눈다
+    const cmpAthI = cmpPts ? Math.max(0, cmpData.cmp.series.days.indexOf(cmpData.cmp.summary.ath_day)) : 0;
+    const cmpPast = cmpPts ? cmpPts.slice(0, cmpAthI + 1) : null;
+    const cmpCur = cmpPts ? cmpPts.slice(cmpAthI) : null;
 
     const c = {
-      font: css('--font'), hue: css('--chart-1'), hueFill: css('--chart-1-fill'), fillTop: css('--chart-fill-top'), fillBottom: css('--chart-fill-bottom'), glow: css('--chart-glow'), chart2: css('--chart-2'), text: css('--text'),
+      font: css('--font'), hue: css('--chart-1'), hueFill: css('--chart-1-fill'), fillTop: css('--chart-fill-top'), fillBottom: css('--chart-fill-bottom'), chart2: css('--chart-2'), text: css('--text'),
       muted: css('--muted'), faint: css('--faint'), grid: css('--grid'), control: css('--control'),
       surface: css('--surface'), border: css('--border'),
     };
     c.surfaceAlpha = hexToRgba(c.surface, 0.9);
     c.band = hexToRgba(c.text, 0.06);
+    c.past = hexToRgba(c.muted, 0.55);     // 과거 조각 선(회색)
+    c.pastFill = hexToRgba(c.muted, 0.07); // 과거 조각 면(아주 옅게, 깊이가 읽히는 정도만)
+    c.cmpPast = hexToRgba(c.chart2, 0.4);  // 비교 종목의 과거 조각
     hiRange = null; tapped = null; linkKey = null;
     // 맥박: 보이는 범위의 끝이 실제 최신 날짜일 때만(주 종목만)
     pulseInfo = sr.days[n - 1] === state.raw.d[state.raw.d.length - 1] ? { x: pts[n - 1].x, y: pts[n - 1].y } : null;
@@ -1734,8 +1727,23 @@
       type: 'line',
       data: {
         datasets: [{
+          // 0번: 과거 조각(처음 ~ 최근 고점). 회색 가는 선 + 아주 옅은 면. 범례에서는 숨긴다(1번과 같은 종목)
           label: state.raw.label || state.raw.name,
-          data: pts,
+          hideInLegend: true,
+          data: pastPts,
+          borderColor: c.past,
+          borderWidth: 1.5,
+          borderJoinStyle: 'round',
+          backgroundColor: c.pastFill,
+          fill: priceMode ? false : 'origin',
+          pointRadius: 0,
+          pointHitRadius: 0,
+          pointHoverRadius: 0,
+          tension: 0,
+        }, {
+          // 1번: 지금 하락장(최근 고점 ~ 오늘). 이 조각에만 청록
+          label: state.raw.label || state.raw.name,
+          data: curPts,
           borderColor: c.hue,
           borderWidth: 2,
           borderJoinStyle: 'round',
@@ -1753,8 +1761,21 @@
           pointHoverRadius: 0,
           tension: 0,
         }, ...(cmpPts ? [{
+          // 비교 종목: 과거는 옅은 주황 가는 선, 지금 하락장만 진한 주황
           label: cmpData.name,
-          data: cmpPts,
+          hideInLegend: true,
+          data: cmpPast,
+          borderColor: c.cmpPast,
+          borderWidth: 1.5,
+          borderJoinStyle: 'round',
+          fill: false,
+          pointRadius: 0,
+          pointHitRadius: 0,
+          pointHoverRadius: 0,
+          tension: 0,
+        }, {
+          label: cmpData.name,
+          data: cmpCur,
           borderColor: c.chart2,
           borderWidth: 2,
           borderJoinStyle: 'round',
@@ -1778,10 +1799,9 @@
             display: !!cmpPts,
             position: 'bottom',
             align: 'start',
-            labels: { color: c.muted, boxWidth: 14, boxHeight: 2, padding: 16, font: { size: 12 }, usePointStyle: false },
+            labels: { color: c.muted, boxWidth: 14, boxHeight: 2, padding: 16, font: { size: 12 }, usePointStyle: false, filter: (item, data) => !data.datasets[item.datasetIndex].hideInLegend },
           },
           decimation: { enabled: true, algorithm: 'min-max' },
-          glow: { color: glowColor(c.glow) },
           overlay: { lines, notes, colors: c },
           crosshair: {
             pts, cmpPts, colors: c, subText,
@@ -1880,7 +1900,7 @@
           },
         },
       },
-      plugins: [overlayPlugin, crosshairPlugin, glowPlugin, pulsePlugin],
+      plugins: [overlayPlugin, crosshairPlugin, pulsePlugin],
     };
     if (overlayMode) applyOverlayCfg(cfg, view, c);
     // 인스턴스를 유지하고 data·options 만 바꿔 한 프레임도 비지 않게 갱신한다(없을 때만 새로 만든다)
