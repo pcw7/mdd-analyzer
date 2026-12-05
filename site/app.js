@@ -1267,6 +1267,38 @@
   }
 
   // 가장 가까운 점(x 오름차순 배열에서 이분 탐색)
+  // 차트에 포커스를 두고 좌우 화살표로 날짜를 옮긴다(Shift 는 20칸). Home/End 는 처음/끝, Escape 는 지움. 포커스가 나가면 지운다
+  function chartKey(e) {
+    if (!chart || state.chartMode === 'overlay') return;
+    const opts = chart.options.plugins.crosshair;
+    const pts = opts && opts.pts;
+    if (!pts || !pts.length) return;
+    const cur = chart.$cross ? chart.$cross.i : pts.length;
+    let i;
+    if (e.key === 'ArrowLeft') i = cur - (e.shiftKey ? 20 : 1);
+    else if (e.key === 'ArrowRight') i = cur + (e.shiftKey ? 20 : 1);
+    else if (e.key === 'Home') i = 0;
+    else if (e.key === 'End') i = pts.length - 1;
+    else if (e.key === 'Escape') i = null;
+    else return;
+    e.preventDefault();
+    chartCursor(i == null ? null : Math.max(0, Math.min(pts.length - 1, i)));
+  }
+  function chartCursor(i) {
+    if (!chart) return;
+    const opts = chart.options.plugins.crosshair;
+    if (i == null) {
+      if (!chart.$cross) return;
+      chart.$cross = null;
+      opts.onChange(null);
+    } else {
+      const j = opts.cmpPts ? nearestIndex(opts.cmpPts, opts.pts[i].x) : -1;
+      chart.$cross = { i, j };
+      opts.onChange(opts.pts[i], j >= 0 ? opts.cmpPts[j] : null);
+    }
+    chart.draw();
+  }
+
   function nearestIndex(pts, xv) {
     let lo = 0, hi = pts.length - 1;
     while (hi - lo > 1) {
@@ -1640,6 +1672,8 @@
     cv.addEventListener('pointerup', () => brushEnd(true));
     cv.addEventListener('pointercancel', () => brushEnd(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') brushEnd(false); });
+    $('chart').addEventListener('keydown', chartKey);
+    $('chart').addEventListener('blur', () => chartCursor(null));
     cv.addEventListener('click', (e) => { if (brush.moved) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     cv.addEventListener('dblclick', () => {
       const b = $('presets').querySelector('button[data-years="0"]');
