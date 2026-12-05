@@ -376,3 +376,30 @@ test('분할매수 시뮬레이션: 기준에 닿지 않은 깊은 구간은 수
   assert.equal(rows[0].avg_price, null);
   assert.equal(summary.filled, 0);
 });
+
+test('todayPlan: 닿은 기준의 몫을 합쳐 매수액과 남은 현금을 낸다', () => {
+  const levels = [
+    { name: '기준1', level: -0.15, share: 0.2 }, { name: '기준2', level: -0.2, share: 0.3 },
+    { name: '기준3', level: -0.35, share: 0.3 }, { name: '저점매수', level: null, share: 0.2 },
+  ];
+  const p = MDD.todayPlan(-0.22, levels, 1000);
+  assert.deepEqual(p.reached.map((l) => l.name), ['기준1', '기준2']);
+  assert.equal(p.next.name, '기준3');
+  assert.ok(close(p.gap, 0.65 / 0.78 - 1));
+  assert.ok(close(p.share, 0.5));
+  assert.ok(close(p.amount, 500));
+  assert.ok(close(p.remaining, 500));
+});
+
+test('todayPlan: 닿은 기준이 없으면 다음 기준까지의 거리만, 투자금이 없으면 금액은 null', () => {
+  const levels = [{ name: '기준1', level: -0.15, share: 0.5 }, { name: '기준2', level: -0.2, share: 0.5 }];
+  const p = MDD.todayPlan(-0.1, levels, null);
+  assert.equal(p.reached.length, 0);
+  assert.equal(p.next.name, '기준1');
+  assert.ok(close(p.gap, 0.85 / 0.9 - 1));
+  assert.equal(p.share, 0);
+  assert.equal(p.amount, null);
+  assert.ok(close(MDD.todayPlan(0, levels, 100).gap, -0.15));
+  assert.equal(MDD.todayPlan(-0.5, levels, 100).next, null);
+  assert.equal(MDD.todayPlan(-0.5, [{ name: '기준1', level: 0, share: 1 }], 100).reached.length, 0);
+});

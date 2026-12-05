@@ -719,6 +719,7 @@
     $('hero-num').textContent = '';
     $('hero-sub').textContent = '';
     $('hero-status').replaceChildren();
+    $('hero-verdict').replaceChildren();
     $('hero-chips').replaceChildren();
     $('hero-spark').replaceChildren();
     $('hero-spark-box').querySelector('.spark-dot')?.remove();
@@ -752,6 +753,7 @@
     if (atPeak) chips.push(['peak', '고점']);
     $('hero-status').replaceChildren(...chips.slice(0, 2).map(([k, t]) => el('span', { class: `chip chip--${k}`, text: t })));
     $('hero').className = `hero ${inBuy ? 'hero--buy' : below ? 'hero--below' : 'hero--calm'}`;
+    renderVerdict(view, cur, thresholds, buy, atPeak);
 
     // 스파크라인: 전체 일별 하락률의 마지막 365일, x 균등
     const sr = view.series;
@@ -787,6 +789,39 @@
       pop.oncancel = live;
     } else {
       live();
+    }
+  }
+
+  // 오늘의 결론 한 줄: 닿은 기준과, 시뮬레이터 카드의 계획(기준별 몫·투자금)대로면 지금까지 얼마를 샀을지.
+  // 과거가 반복된다는 뜻이 아니라 "입력한 계획대로면"이라는 조건을 문장 앞에 둔다
+  function renderVerdict(view, cur, thresholds, buy, atPeak) {
+    const box = $('hero-verdict');
+    box.replaceChildren();
+    ensureLadderBudget(cur);
+    const budget = Number($('ladder-budget').value);
+    const shares = [0, 1, 2, 3].map((i) => Math.max(0, Number($(`ladder-s${i}`).value) || 0) / 100);
+    const levels = [
+      ...thresholds.map((t, i) => ({ name: t.name, level: t.level, share: shares[i] })),
+      { name: '저점매수', level: buy ? buy.level / 100 : null, share: shares[3] },
+    ];
+    const p = MDD.todayPlan(view.summary.current_dd, levels, budget);
+    const nextText = p.next ? `${p.next.name} ${pct(p.next.level, 0)}까지 ${pct(-p.gap)} 더` : '';
+    if (!p.reached.length) {
+      if (nextText) box.append(atPeak ? '최고가예요 · ' : '아직 매수 구간이 아니에요 · ', nextText);
+      return;
+    }
+    const names = fillNames(p.reached);
+    const total = shares.reduce((a, b) => a + b, 0);
+    const shareText = `${Number((p.share * 100).toFixed(1))}%`;
+    if (total > 1 + 1e-9) {
+      box.append(`${names} 도달 · 비중 합이 100%를 넘어 계획을 계산할 수 없어요`);
+    } else if (p.amount != null && p.share > 0) {
+      const all = p.remaining < 0.5;
+      box.append(`계획대로면 ${names} 몫 ${shareText} · `, el('strong', { text: `${money(p.amount, cur)} ${all ? '전액 매수' : '매수'}` }), all ? '' : `, 현금 ${money(p.remaining, cur)} 남음`);
+    } else if (p.share > 0) {
+      box.append(`${names} 도달 · 계획대로면 ${shareText} 매수`);
+    } else {
+      box.append(`${names} 도달 · 계획에서 이 기준의 몫이 0%예요`);
     }
   }
 
@@ -1753,16 +1788,19 @@
     return el('span', { class: v > 0.00049 ? 'gain' : v < -0.00049 ? 'loss' : null, text: signedPct(v) });
   }
 
+  // 투자금을 직접 넣지 않았으면 통화에 맞는 기본값(1,000만 원 · 1만 달러)을 채운다. 히어로의 결론 한 줄도 같은 값을 읽는다
+  function ensureLadderBudget(cur) {
+    if (ladderState.budgetTouched || ladderState.defaultCur === cur) return;
+    $('ladder-budget').value = cur === 'KRW' ? 10000000 : 10000;
+    ladderState.defaultCur = cur;
+  }
+
   function renderSimulation(view, cur, thresholds, buy) {
     const msg = $('ladder-msg');
     const stats = $('ladder-stats');
     const table = $('ladder-table');
     const now = $('ladder-now');
-    const defaultBudget = cur === 'KRW' ? 10000000 : 10000;
-    if (!ladderState.budgetTouched && ladderState.defaultCur !== cur) {
-      $('ladder-budget').value = defaultBudget;
-      ladderState.defaultCur = cur;
-    }
+    ensureLadderBudget(cur);
     $('ladder-cur').textContent = cur || '';
 
     const levels = [

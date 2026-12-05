@@ -324,6 +324,25 @@
     };
   }
 
+  // 오늘의 결론: 현재 하락률(dd)이 어느 기준까지 닿았고, 계획(기준별 몫 share, 0~1)대로면 얼마를 샀을지.
+  // levels: [{ name, level, share }] — level 이 null 이거나 0 이상인 것은 뺀다. budget 이 없으면 금액은 null.
+  // next 는 아직 닿지 않은 가장 얕은 기준, gap 은 현재가에서 그 기준가까지의 등락률(음수).
+  function todayPlan(dd, levels, budget) {
+    const ls = (levels || []).filter((l) => l.level != null && l.level < -EPS).sort((a, b) => b.level - a.level);
+    const reached = ls.filter((l) => dd <= l.level + EPS);
+    const next = ls.find((l) => dd > l.level + EPS) || null;
+    const share = reached.reduce((a, l) => a + (l.share > 0 ? l.share : 0), 0);
+    const hasBudget = Number.isFinite(budget) && budget > 0;
+    return {
+      reached,
+      next,
+      gap: next ? (1 + next.level) / (1 + dd) - 1 : null,
+      share,
+      amount: hasBudget ? budget * share : null,
+      remaining: hasBudget ? budget * (1 - share) : null,
+    };
+  }
+
   function lowerBound(arr, x) {
     let lo = 0;
     let hi = arr.length;
@@ -356,6 +375,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan,
   };
 });
