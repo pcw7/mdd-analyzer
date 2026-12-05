@@ -113,6 +113,23 @@ try {
   check('히어로 등락 한 쌍·낙폭 자·미니 히어로', d2.pair && d2.ruler && d2.mini, JSON.stringify({ pair: d2.pair, ruler: d2.ruler, mini: d2.mini }));
   check('차트 과거/지금 두 구간 + 끝값 칩 여백', d2.twoParts && d2.pad, JSON.stringify({ twoParts: d2.twoParts, pad: d2.pad }));
 
+  // 3차 디자인("결론 먼저, 얼굴 하나"): 결론 줄, 용어 한 줄(.lede) 4개 이상, 아이콘 링크 2개, 마크의 "지금" 점, 접기 단추 4개, tr 에 aria-expanded 없음, 행 펼침 단추
+  const d3 = await ev(`(() => {
+    const v = document.getElementById('verdict-text');
+    return {
+      verdict: !!v && v.textContent.trim().length > 5,
+      lede: document.querySelectorAll('.lede').length,
+      icons: document.querySelectorAll('link[rel="icon"]').length,
+      mark: document.querySelectorAll('svg.mark .mark-now').length,
+      folds: document.querySelectorAll('[data-fold] .fold').length,
+      trAria: document.querySelectorAll('tr[aria-expanded]').length,
+      rowToggles: document.querySelectorAll('.row-toggle').length,
+    };
+  })()`);
+  check('결론 줄 · 용어 한 줄 4개 · 아이콘 링크 2개 · 마크 점', !!d3 && d3.verdict && d3.lede >= 4 && d3.icons >= 2 && d3.mark >= 2, JSON.stringify(d3));
+  check('접기 단추 4개 · tr 에 aria-expanded 없음 · 행 펼침 단추', !!d3 && d3.folds === 4 && d3.trAria === 0 && d3.rowToggles > 0, JSON.stringify(d3));
+  check('파비콘 SVG 응답', (await ev(`fetch('icons/icon.svg', { cache: 'no-store' }).then((r) => r.ok && r.headers.get('content-type').includes('svg'))`)) === true);
+
   for (const mode of ['price', 'overlay', 'dd']) {
     await ev(`document.querySelector('#chart-mode button[data-mode="${mode}"]').click()`);
     await sleep(350);

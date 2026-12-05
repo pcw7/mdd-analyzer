@@ -294,7 +294,7 @@ body.vt #result { transition: none; }
 .kpi-sub { margin-top: 2px; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
 
 /* ---------- panels ---------- */
-.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-3); align-items: stretch; } /* 3차 6단계: 한 줄의 카드 쌍(분포·하락장 기록)은 바닥을 맞춘다(검사기 ragged-row) */
 .span-12 { grid-column: 1 / -1; }
 .span-8 { grid-column: span 8; }
 .span-7 { grid-column: span 7; }
