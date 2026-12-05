@@ -764,6 +764,7 @@ body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padd
 .ruler-tick { position: absolute; top: 11px; width: 28px; height: 28px; margin-left: -14px; padding: 0; border: 0; background: none; cursor: pointer; }
 .ruler-tick::before { content: ""; position: absolute; left: 13px; top: 7px; width: 2px; height: 14px; background: var(--control); }
 .ruler-tick.bold::before { background: var(--muted); }
+.ruler-tick.passive { pointer-events: none; cursor: default; } /* 이웃과 겹쳐 단추에서 뺀 눈금(layoutRuler) */
 .ruler-tick:hover::before { background: var(--text); }
 .ruler-tick:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; border-radius: 3px; }
 .ruler-tick-label { position: absolute; top: 31px; transform: translateX(-50%); font-size: 11px; line-height: 14px; color: var(--faint); white-space: nowrap; pointer-events: none; }

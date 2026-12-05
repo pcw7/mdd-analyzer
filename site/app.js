@@ -865,13 +865,25 @@
     if (!box || !box.isConnected) return;
     const labels = [...box.querySelectorAll('.ruler-tick-label')];
     for (const it of labels) it.hidden = false;
+    // 읽기를 전부 먼저(한 번의 레이아웃), 쓰기는 그 뒤에
     const fixed = [...box.querySelectorAll('.ruler-end')].map((it) => it.getBoundingClientRect());
     const ticks = labels.map((it) => ({ it, r: it.getBoundingClientRect() })).sort((p, q) => p.r.left - q.r.left);
+    const btns = [...box.querySelectorAll('button.ruler-tick')].map((b) => ({ b, x: b.getBoundingClientRect().left })).sort((p, q) => p.x - q.x);
     let right = -Infinity;
     for (const { it, r } of ticks) {
       const clash = r.left < right + 6 || fixed.some((f) => r.left < f.right + 6 && r.right > f.left - 6);
       if (clash) { it.hidden = true; continue; }
       right = r.right;
+    }
+    // 3차 6단계 접근성: 히트 영역(28px)이 24px 안에서 겹치는 눈금은 단추에서 뺀다(눈금 선은 남고, 그 기준가는 아래 카드에서 누른다).
+    // 폰에서 기준1(−15%)·기준2(−20%)가 17px 간격이라 Lighthouse target-size 가 "이웃에 가려짐"으로 봤다
+    let lastX = -Infinity;
+    for (const { b, x } of btns) {
+      if (x - lastX < 24) {
+        b.replaceWith(el('span', { class: `${b.className} passive`, style: { left: b.style.left }, 'aria-hidden': 'true' }));
+        continue;
+      }
+      lastX = x;
     }
   }
 
