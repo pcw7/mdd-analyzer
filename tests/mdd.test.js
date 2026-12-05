@@ -512,3 +512,16 @@ test('costStats: 평단 대비 등락률·회복 필요 수익률·평가손익'
   assert.equal(up.value, null);
   assert.equal(MDD.costStats(0, 80, 120, 1), null);
 });
+
+test('parsePlan/formatPlan: 계획 링크 파라미터 왕복과 검증', () => {
+  const plan = { levels: [-15, -20, -35], base: 80, budget: 10000000, shares: [25, 25, 25, 25] };
+  const text = MDD.formatPlan(plan);
+  assert.equal(text, '-15,-20,-35,80,10000000,25,25,25,25');
+  assert.deepEqual(MDD.parsePlan(text), plan);
+  assert.deepEqual(MDD.parsePlan('15,20,35,80,0,0,0,0,100').levels, [-15, -20, -35]); // 부호는 음수로
+  assert.equal(MDD.parsePlan('-15,-20,-35,80,100'), null); // 개수가 모자람
+  assert.equal(MDD.parsePlan('-15,-20,-35,0,100,0,0,0,0'), null); // 회복률 범위 밖
+  assert.equal(MDD.parsePlan('-15,-20,-35,80,100,0,0,0,101'), null); // 몫 범위 밖
+  assert.equal(MDD.parsePlan('a,b'), null);
+  assert.equal(MDD.parsePlan(null), null);
+});

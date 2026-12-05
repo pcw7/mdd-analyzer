@@ -950,8 +950,43 @@
   }
 
   function applyLevels(raw) {
-    const ls = levelsFor(raw);
+    // 계획 링크(?plan=)로 들어왔으면 그 기준을 한 번 쓰고 이 종목 값으로 저장한다
+    const ls = state.planLevels || levelsFor(raw);
     ['t1', 't2', 't3'].forEach((id, i) => { $(id).value = ls[i]; });
+    if (state.planLevels) { state.planLevels = null; saveLevels(); }
+  }
+
+  // ?plan= 의 기준·회복률·투자금·배분을 입력칸에 넣는다(기준은 종목을 연 뒤 applyLevels 가 넣는다)
+  function applyPlan(plan) {
+    state.planLevels = plan.levels;
+    $('base').value = plan.base;
+    state.baseTouched = true;
+    $('ladder-budget').value = plan.budget > 0 ? plan.budget : '';
+    ladderState.budgetTouched = plan.budget > 0;
+    plan.shares.forEach((v, i) => { $(`ladder-s${i}`).value = v; });
+    saveLadderInputs();
+  }
+
+  // 지금 입력된 계획을 담은 링크를 복사한다 — 평단가는 넣지 않는다
+  async function copyPlanLink() {
+    if (!state.code) return;
+    const plan = {
+      levels: ['t1', 't2', 't3'].map((id) => Number($(id).value) || 0),
+      base: Number($('base').value) || 80,
+      budget: Number($('ladder-budget').value) || 0,
+      shares: [0, 1, 2, 3].map((i) => Number($(`ladder-s${i}`).value) || 0),
+    };
+    const dir = location.pathname.replace(/[^/]*$/, '');
+    const url = `${location.origin}${dir}?q=${encodeURIComponent(state.code)}&plan=${MDD.formatPlan(plan)}`;
+    const btn = $('plan-link');
+    try {
+      await navigator.clipboard.writeText(url);
+      btn.textContent = '복사했어요';
+      clearTimeout(copyPlanLink.timer);
+      copyPlanLink.timer = setTimeout(() => { btn.textContent = '계획 링크 복사'; }, 2000);
+    } catch {
+      window.prompt('이 링크를 복사해 주세요', url);
+    }
   }
 
   function saveLevels() {
@@ -2642,6 +2677,7 @@
       if (e.key === 'Enter') { e.preventDefault(); loadCompare(e.target.value); }
     });
     $('share-link').addEventListener('click', copyShareLink);
+    $('plan-link').addEventListener('click', copyPlanLink);
     $('levels-panel').addEventListener('click', copyLevelPrice);
     loadLadderInputs();
     for (const id of ['ladder-budget', 'ladder-s0', 'ladder-s1', 'ladder-s2', 'ladder-s3']) {
@@ -2677,6 +2713,8 @@
     $('start').value = p.get('start') || '';
     $('end').value = p.get('end') || '';
     $('adjusted').checked = p.get('adjusted') === '1';
+    const plan = MDD.parsePlan(p.get('plan'));
+    if (plan) applyPlan(plan);
     state.preset = $('start').value || $('end').value ? null : 0;
     markPreset();
 

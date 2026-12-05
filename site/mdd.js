@@ -255,6 +255,23 @@
     return { count, last_day: last };
   }
 
+  // 계획 공유 링크의 plan 파라미터: "t1,t2,t3,base,budget,s0,s1,s2,s3" — 기준 %(3개), 저점매수 회복률 %, 투자금, 몫 %(4개)
+  function formatPlan(p) {
+    return [...p.levels, p.base, p.budget, ...p.shares].map((v) => Number(v)).join(',');
+  }
+
+  // 모양이 틀리면 null. 기준은 음수로 맞추고, 회복률 1~100, 투자금 0 이상, 몫 0~100 만 받는다
+  function parsePlan(text) {
+    const v = String(text || '').split(',').map(Number);
+    if (v.length !== 9 || v.some((x) => !Number.isFinite(x))) return null;
+    const levels = v.slice(0, 3).map((x) => -Math.abs(x));
+    const base = v[3];
+    const budget = v[4];
+    const shares = v.slice(5);
+    if (levels.some((l) => l < -99) || !(base >= 1 && base <= 100) || !(budget >= 0) || shares.some((s) => s < 0 || s > 100)) return null;
+    return { levels, base, budget, shares };
+  }
+
   // 내 평단가 대비 현재 위치. ratio 는 평단 대비 등락률, recover 는 원금 회복에 필요한 수익률(손실일 때만, 아니면 0),
   // vs_ath 는 평단이 최고가 대비 몇 % 인지, value·pnl 은 수량이 있을 때 평가금액·손익. 평단이나 현재가가 없으면 null
   function costStats(cost, last, ath, qty) {
@@ -514,6 +531,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly, cleanSeries,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge, calendarGrid, overlayPaths, costStats,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge, calendarGrid, overlayPaths, costStats, formatPlan, parsePlan,
   };
 });
