@@ -590,6 +590,106 @@
     return { left, right: left + w, top: y - 13, bottom: y + 2, text, x: left };
   }
 
+  // 가장 가까운 점(x 오름차순 배열에서 이분 탐색)
+  function nearestIndex(pts, xv) {
+    let lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (pts[mid].x < xv) lo = mid; else hi = mid;
+    }
+    return Math.abs(pts[lo].x - xv) <= Math.abs(pts[hi].x - xv) ? lo : hi;
+  }
+
+  // 크로스헤어: 세로 점선 + 날짜 칩(x축) + 값 칩(y축) + 점. 마우스·터치 모두 즉시 반응, 애니메이션 없음.
+  // 한 줄 안내는 opts.onChange 로 HTML 요소에 쓴다(내장 툴팁은 끈다). 손가락을 떼면 즉시 지운다.
+  const crosshairPlugin = {
+    id: 'crosshair',
+    afterEvent(ch, args, opts) {
+      const e = args.event;
+      const clear = () => {
+        if (!ch.$cross) return;
+        ch.$cross = null;
+        opts.onChange(null);
+        args.changed = true;
+      };
+      if (e.type === 'mouseout' || e.type === 'touchend' || e.type === 'touchcancel') { clear(); return; }
+      if (e.type !== 'mousemove' && e.type !== 'touchstart' && e.type !== 'touchmove') return;
+      const a = ch.chartArea;
+      if (e.x == null || e.x < a.left || e.x > a.right || e.y < a.top || e.y > a.bottom) { clear(); return; }
+      const xv = ch.scales.x.getValueForPixel(e.x);
+      const i = nearestIndex(opts.pts, xv);
+      const j = opts.cmpPts ? nearestIndex(opts.cmpPts, xv) : -1;
+      if (ch.$cross && ch.$cross.i === i && ch.$cross.j === j) return;
+      ch.$cross = { i, j };
+      opts.onChange(opts.pts[i], j >= 0 ? opts.cmpPts[j] : null);
+      args.changed = true;
+    },
+    afterDatasetsDraw(ch, _args, opts) {
+      const cr = ch.$cross;
+      if (!cr) return;
+      const { ctx, chartArea: a, scales: { x, y } } = ch;
+      const c = opts.colors;
+      const p = opts.pts[cr.i];
+      const q = cr.j >= 0 ? opts.cmpPts[cr.j] : null;
+      const px = x.getPixelForValue(p.x);
+      ctx.save();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = c.control;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(px) + 0.5, a.top);
+      ctx.lineTo(Math.round(px) + 0.5, a.bottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const dot = (pt, color) => {
+        ctx.beginPath();
+        ctx.arc(x.getPixelForValue(pt.x), y.getPixelForValue(pt.y), 4, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = c.surface;
+        ctx.stroke();
+      };
+      if (q) dot(q, c.chart2);
+      dot(p, c.hue);
+
+      // 칩: surface 바탕 + 1px 테두리 + 11px 글자
+      ctx.font = `400 11px ${c.font}`;
+      ctx.textBaseline = 'middle';
+      const chip = (text, left, top, dotColor) => {
+        const w = Math.ceil(ctx.measureText(text).width) + 12 + (dotColor ? 10 : 0);
+        left = clamp(left(w), 0, ch.width - w);
+        ctx.fillStyle = c.surface;
+        ctx.fillRect(left, top, w, 18);
+        ctx.strokeStyle = c.border;
+        ctx.strokeRect(left + 0.5, top + 0.5, w - 1, 17);
+        let tx = left + 6;
+        if (dotColor) {
+          ctx.beginPath();
+          ctx.arc(tx + 3, top + 9, 3, 0, Math.PI * 2);
+          ctx.fillStyle = dotColor;
+          ctx.fill();
+          tx += 10;
+        }
+        ctx.fillStyle = c.text;
+        ctx.textAlign = 'left';
+        ctx.fillText(text, tx, top + 9.5);
+      };
+      // x축: 날짜 칩 (눈금 글자를 덮는다)
+      chip(fmtDay(Math.round(p.x / 864e5)), (w) => px - w / 2, a.bottom + 4);
+      // y축 왼쪽: 값 칩 (두 개가 겹치면 아래쪽을 비킨다)
+      const yp = clamp(y.getPixelForValue(p.y) - 9, a.top - 9, a.bottom - 9);
+      chip(opts.fmtY(p), (w) => a.left - 6 - w, yp, q ? c.hue : null);
+      if (q) {
+        let yq = clamp(y.getPixelForValue(q.y) - 9, a.top - 9, a.bottom - 9);
+        if (Math.abs(yq - yp) < 19) yq = yq >= yp ? yp + 19 : yp - 19;
+        chip(opts.fmtYc(q), (w) => a.left - 6 - w, yq, c.chart2);
+      }
+      ctx.restore();
+    },
+  };
+
   const overlayPlugin = {
     id: 'overlay',
     afterDatasetsDraw(ch, _args, opts) {
@@ -597,18 +697,6 @@
       const c = opts.colors;
       ctx.save();
       ctx.textBaseline = 'alphabetic';
-
-      // 마우스 위치의 세로선
-      const active = ch.tooltip && ch.tooltip.getActiveElements();
-      if (active && active.length) {
-        const px = Math.round(active[0].element.x) + 0.5;
-        ctx.strokeStyle = c.control;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(px, a.top);
-        ctx.lineTo(px, a.bottom);
-        ctx.stroke();
-      }
 
       // 기준선: 1px 점선(--control), 이름은 오른쪽 끝에 한 번만.
       // 가까워서 겹치면 선 위 → 선 아래 → 더 위 → 더 아래 순으로 비켜 놓고, 그래도 안 되면 생략(매수 기준가 카드에 모두 있다)
@@ -701,7 +789,8 @@
     const cmpData = state.chartMode === 'dd' ? getCompareData(view) : null;
     const main = cmpData ? cmpData.main : view; // 비교 중에는 두 종목이 함께 있는 기간으로 다시 분석한 값
     const s = main.summary;
-    $('chart-sub').textContent = `${fmtDay(s.first_day)} ~ ${fmtDay(s.last_day)} · 일별 종가`;
+    const subText = `${fmtDay(s.first_day)} ~ ${fmtDay(s.last_day)} · 일별 종가`;
+    $('chart-sub').textContent = subText;
 
     const box = $('chart-box');
     const canvas = $('chart');
@@ -784,10 +873,7 @@
           fill: priceMode ? false : 'origin',
           pointRadius: 0,
           pointHitRadius: 0,
-          pointHoverRadius: 4,
-          pointHoverBorderWidth: 2,
-          pointHoverBorderColor: c.surface,
-          pointHoverBackgroundColor: c.hue,
+          pointHoverRadius: 0,
           tension: 0,
         }, ...(cmpPts ? [{
           label: cmpData.name,
@@ -798,9 +884,7 @@
           fill: false,
           pointRadius: 0,
           pointHitRadius: 0,
-          pointHoverRadius: 4,
-          pointHoverBackgroundColor: c.chart2,
-          pointHoverBorderColor: c.surface,
+          pointHoverRadius: 0,
           tension: 0,
         }] : [])],
       },
@@ -810,6 +894,7 @@
         parsing: false,
         normalized: true,
         interaction: { mode: 'nearest', axis: 'x', intersect: false },
+        events: ['mousemove', 'mouseout', 'click', 'touchstart', 'touchmove', 'touchend', 'touchcancel'],
         layout: { padding: { top: 26, right: 4 } },
         plugins: {
           legend: {
@@ -820,7 +905,18 @@
           },
           decimation: { enabled: true, algorithm: 'min-max' },
           overlay: { lines, notes, colors: c },
+          crosshair: {
+            pts, cmpPts, colors: c,
+            fmtY: (p) => (priceMode ? money(p.c, cur) : pct(p.d / 100)),
+            fmtYc: (p) => pct(p.d / 100),
+            onChange: (p, q) => {
+              $('chart-sub').textContent = p
+                ? `${fmtDay(Math.round(p.x / 864e5))} · ${pct(p.d / 100)} · ${money(p.c, cur)}${q ? ` · ${state.cmp.raw.symbol} ${pct(q.d / 100)}` : ''}`
+                : subText;
+            },
+          },
           tooltip: {
+            enabled: false,
             displayColors: false,
             backgroundColor: c.surface,
             borderColor: c.border,
@@ -904,7 +1000,7 @@
           },
         },
       },
-      plugins: [overlayPlugin],
+      plugins: [overlayPlugin, crosshairPlugin],
     });
   }
 
