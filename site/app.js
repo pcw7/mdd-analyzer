@@ -196,11 +196,13 @@
     setStatus(`${q.toUpperCase()} 불러오는 중…`);
     document.body.classList.add('loading');
     $('result').setAttribute('aria-busy', 'true');
+    let deferredDone = false;
     try {
       const raw = await getPrices(q);
       const fx = await getFx(raw.currency);
       if (my !== state.req) return false;
 
+      const hadPrev = !!state.raw;
       state.raw = raw;
       state.code = raw.code;
       state.fx = fx;
@@ -211,7 +213,19 @@
       if (MODE === 'api') rememberApiTicker(raw);
       updateUrl();
       setStatus('');
-      render();
+      // 종목 전환: 흐림 → 데이터 도착 → (View Transition 안에서) 교체 + 흐림 해제 → 200ms 크로스페이드
+      if (hadPrev && document.startViewTransition && !RM.matches) {
+        const done = () => { document.body.classList.remove('loading', 'vt'); $('result').removeAttribute('aria-busy'); };
+        document.body.classList.add('vt');
+        let t;
+        try {
+          t = document.startViewTransition(() => { render(); done(); });
+        } catch { render(); return true; }
+        deferredDone = true;
+        t.finished.then(done, done);
+      } else {
+        render();
+      }
       return true;
     } catch (err) {
       if (my !== state.req) return false;
@@ -221,7 +235,7 @@
       setStatus(err.message, 'error');
       return false;
     } finally {
-      if (my === state.req) {
+      if (my === state.req && !deferredDone) {
         document.body.classList.remove('loading');
         $('result').removeAttribute('aria-busy');
       }

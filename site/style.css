@@ -127,7 +127,7 @@ button, input { font: inherit; color: inherit; }
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   height: 32px; margin-bottom: 2px; padding: 0 8px; border-radius: var(--radius-control);
   color: var(--muted); text-decoration: none;
-  transition: background-color var(--t-hover) ease, color var(--t-hover) ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 .watch:hover { background: var(--active); color: var(--text); }
 .watch[aria-current="page"] { background: var(--raised); color: var(--text); font-weight: 500; }
@@ -182,6 +182,13 @@ button, input { font: inherit; color: inherit; }
 
 /* 다시 계산·불러오는 동안 기존 화면을 그대로 두고 흐리게 */
 body.loading #result { opacity: 0.5; transition: opacity 120ms ease; }
+/* 종목 전환 크로스페이드: 결과 영역만 전환 대상으로 두고(나머지 화면은 그대로) 흐림은 전환 중 고정하지 않는다 */
+body.vt #result { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :root { view-transition-name: none; }
+  #result { view-transition-name: result; }
+  ::view-transition-old(result), ::view-transition-new(result) { animation-duration: 200ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+}
 
 /* ---------- KPI: 한 카드를 1px 세로선으로 나눈다 ---------- */
 .kpis {
