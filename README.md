@@ -48,6 +48,8 @@ GitHub Pages에 올려서 브라우저로 볼 수 있고, 내 PC에서 실행하
 ## 종목 바꾸기
 
 `tickers.json`을 고쳐서 push하면 돼요. `label`은 화면에 보일 이름이에요(생략 가능).
+push하면 바로 배포가 돌고, 기다리기 싫으면 Actions 탭의 "사이트 배포" → **Run workflow**로 직접 돌려도 돼요.
+지인이 종목을 넣고 싶으면 [이슈](https://github.com/pcw7/mdd-analyzer/issues/new)에 코드만 적어 주면 돼요. 저장소에 직접 고칠 수 있으면 PR도 좋아요.
 
 ```json
 [
