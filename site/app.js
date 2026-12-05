@@ -789,7 +789,7 @@
     const mk = svgEl;
     const area = `${line}L${xs(n - 1).toFixed(1)},${ys(0).toFixed(1)}L${xs(0).toFixed(1)},${ys(0).toFixed(1)}Z`;
     const grad = mk('linearGradient', { id: 'spark-fill', x1: '0', y1: '0', x2: '0', y2: '1' });
-    grad.append(mk('stop', { offset: '0', 'stop-color': 'var(--accent-color)', 'stop-opacity': '0.18' }), mk('stop', { offset: '1', 'stop-color': 'var(--accent-color)', 'stop-opacity': '0' }));
+    grad.append(mk('stop', { offset: '0', 'stop-color': 'var(--muted)', 'stop-opacity': '0.12' }), mk('stop', { offset: '1', 'stop-color': 'var(--muted)', 'stop-opacity': '0' })); // 2차 디자인 1단계: 면도 중립, 색은 끝점만
     $('hero-spark').replaceChildren(
       mk('defs', {}),
       mk('line', { x1: '0', x2: String(W), y1: ys(0).toFixed(1), y2: ys(0).toFixed(1), class: 'spark-zero', 'vector-effect': 'non-scaling-stroke' }),

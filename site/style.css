@@ -169,7 +169,7 @@ button, input { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: no-preference) {
   .watch--in .watch-spark path { stroke-dasharray: 1; animation: spark-in 200ms var(--ease, ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
 }
-.watch[aria-current="page"] .watch-spark path { stroke: var(--accent-color); }
+.watch[aria-current="page"] .watch-spark path { stroke: var(--muted); } /* 2차 디자인 1단계: 선은 회색, 색은 데이터(차트·끝점)에만 */
 .watch[hidden] { display: none; }
 
 .sidebar-foot { margin-top: auto; padding: 24px 8px 0; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
@@ -221,8 +221,8 @@ button, input { font: inherit; color: inherit; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-2); }
 .chips:empty { display: none; }
 .chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--raised); color: var(--muted); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; }
-.chip--buy { background: color-mix(in srgb, var(--accent-color) 12%, transparent); color: var(--accent-color); }
-.chip--below { background: color-mix(in srgb, var(--warning) 12%, transparent); color: var(--warning); }
+.chip--buy { background: color-mix(in srgb, var(--accent-color) 20%, transparent); color: var(--text); }
+.chip--below { background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--text); }
 .hero-now { min-width: 0; }
 .hero-label { color: var(--muted); font-size: var(--fs-small); line-height: 16px; }
 .hero-num { margin-top: var(--space-1); font-size: 56px; line-height: 62px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: normal; white-space: nowrap; }
@@ -235,7 +235,7 @@ button, input { font: inherit; color: inherit; }
 .spark-label { color: var(--faint); font-size: 12px; line-height: 16px; margin-bottom: 4px; }
 .spark-wrap { position: relative; height: 64px; }
 .spark-wrap svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.spark-line { stroke: var(--accent-color); stroke-width: 1.5; stroke-linejoin: round; }
+.spark-line { stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; } /* 회색 선 + 끝점(.spark-dot)만 색 */
 .spark-zero { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.6; }
 .spark-dot { transform-origin: center; position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--accent-color); }
 .hero-share { margin-top: 0; position: absolute; top: var(--space-3); left: auto; right: var(--space-3); }
@@ -387,8 +387,8 @@ body.vt #result { transition: none; }
 .plan-link { margin-top: 0; height: 24px; }
 .is-buy .level-name { color: var(--text); font-weight: 500; }
 .level-tag { font-weight: 400; color: var(--faint); }
-.track { position: relative; height: 4px; margin-top: 10px; border-radius: 0; background: var(--raised); overflow: hidden; }
-.track > span { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 0 999px 999px 0; background: var(--ink); }
+.track { position: relative; height: 4px; margin-top: 10px; border-radius: 0; background: color-mix(in srgb, var(--accent-color) 18%, var(--raised)); overflow: hidden; }
+.track > span { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 0 999px 999px 0; background: var(--accent-color); }
 .level-sub { margin-top: 6px; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
 .level-sub .reached { color: var(--text); font-weight: 500; }
 .panel-foot { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--rule); color: var(--muted); line-height: 30px; }
