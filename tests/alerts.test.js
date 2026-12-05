@@ -82,3 +82,13 @@ test('findAlerts: 이전 배포에 없던 경고만 고른다', () => {
   assert.equal(items.length, 0);
   assert.deepEqual(warnings, [{ code: 'A', label: 'A', text: '새 경고' }]);
 });
+
+test('crossings: 기준선 바로 위에서 오르내릴 때는 다시 알리지 않는다 (0.5%p 위에 있었던 적이 있어야)', () => {
+  const levels = [{ name: '기준1', level: -0.15 }];
+  const hover = [-0.149, -0.151, -0.148, -0.152, -0.149];
+  assert.equal(alerts.crossings(-0.149, -0.152, levels, hover).length, 0);
+  assert.equal(alerts.crossings(-0.148, -0.151, levels, [-0.10, ...hover]).length, 1); // 최근 10거래일 안에 -10% 였음
+  assert.equal(alerts.crossings(-0.148, -0.151, levels, [-0.10, ...Array(10).fill(-0.149)]).length, 0); // 11일 전은 안 센다
+  assert.equal(alerts.crossings(-0.14, -0.151, levels, hover).length, 1); // 이전 배포 값 자체가 0.5%p 위
+  assert.equal(alerts.crossings(-0.149, -0.152, levels, null).length, 1); // 최근 값이 없으면 전처럼
+});

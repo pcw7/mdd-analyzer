@@ -35,10 +35,14 @@ function levelsFor(type, distribution) {
   return levels;
 }
 
-// 이전 하락률(prevDd)에서는 기준 위에 있었는데 지금(curDd)은 기준 아래로 내려온 것만 고른다
-function crossings(prevDd, curDd, levels) {
+// 이전 하락률(prevDd)에서는 기준 위에 있었는데 지금(curDd)은 기준 아래로 내려온 것만 고른다.
+// recentDd(어제까지의 최근 거래일 하락률)를 주면 기준선 바로 위에서 오르내리는 경우는 뺀다: 이전 배포 값이 기준보다
+// band(0.5%p) 이상 위였거나, 최근 lookback 거래일 안에 그만큼 위에 있었던 적이 있어야 '새로' 내려온 것으로 본다
+function crossings(prevDd, curDd, levels, recentDd = null, { band = 0.005, lookback = 10 } = {}) {
   if (prevDd == null || curDd == null || !Number.isFinite(prevDd) || !Number.isFinite(curDd)) return [];
-  return levels.filter((l) => prevDd > l.level + MDD.EPS && curDd <= l.level + MDD.EPS);
+  const recent = recentDd ? recentDd.slice(-lookback) : null;
+  return levels.filter((l) => prevDd > l.level + MDD.EPS && curDd <= l.level + MDD.EPS
+    && (!recent || prevDd > l.level + band || recent.some((v) => v > l.level + band)));
 }
 
 // 보낼 글. items: [{ label, code, cur, level: {name, level}, price, lastClose, dd }]
@@ -79,7 +83,7 @@ function findAlerts(dataDir, prevIndex) {
     const p = JSON.parse(fs.readFileSync(path.join(dataDir, t.file), 'utf8'));
     const r = MDD.analyze(p.d, p.close);
     const s = r.summary;
-    for (const level of crossings(prev.dd, s.current_dd, levelsFor(p.type, r.distribution))) {
+    for (const level of crossings(prev.dd, s.current_dd, levelsFor(p.type, r.distribution), r.series.dd.slice(0, -1))) {
       items.push({
         code: t.code, label: t.label, cur: p.currency, level,
         price: s.ath * (1 + level.level), lastClose: s.last_close, dd: s.current_dd,
