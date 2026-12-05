@@ -928,8 +928,8 @@
       // 닿은 뒤 저점까지 더 빠진 폭: "지금 사도 되나"의 핵심 숫자. 회복이 끝난 하락장만
       const a = MDD.afterLevel(view.episodes, level);
       if (a) {
-        const tail = a.floor === a.count ? '거기가 바닥' : `최악 ${pct(-a.worst)}${a.floor ? `, ${a.floor}번은 거기가 바닥` : ''}`;
-        sub.append(` · 닿은 뒤 평균 ${pct(-a.avg)} 더 빠짐(${tail})`);
+        const tail = a.floor === a.count ? '거기가 바닥이었어요' : `최악 ${pct(-a.worst)}${a.floor ? `, ${a.floor}번은 거기가 바닥이었어요` : ''}`;
+        sub.append(` · 닿은 뒤 평균 ${pct(-a.avg)} 더 빠졌어요(${tail})`);
       }
     }
     if (limit != null && limit !== Math.round(price)) sub.append(` · 호가 ${money(limit, cur)}`);
@@ -1092,7 +1092,7 @@
     if (!st) { note.textContent = ''; return; }
     const parts = [`내 평단 대비 ${signedPct(st.ratio)}`];
     if (st.recover > 0) parts.push(`원금 회복까지 ${recoverText(st.recover)}`);
-    if (st.vs_ath != null) parts.push(st.vs_ath < -0.0005 ? `평단은 최고가보다 ${pct(-st.vs_ath)} 아래` : '평단이 최고가 이상이에요');
+    if (st.vs_ath != null) parts.push(st.vs_ath < -0.0005 ? `평단이 최고가보다 ${pct(-st.vs_ath)} 아래예요` : '평단이 최고가 이상이에요');
     if (st.value != null) parts.push(`평가 ${money(st.value, cur)} (${st.pnl < 0 ? '−' : '+'}${money(Math.abs(st.pnl), cur)})`);
     note.textContent = parts.join(' · ');
   }
@@ -2224,7 +2224,7 @@
       el('th', { text: '가격' }),
       el('th', { text: '회복률' }),
       cmpRows ? el('th', { text: '비교', title: `${cmpData.name} · 두 종목이 함께 있는 기간 기준` }) : null,
-      el('th', { text: '조건일' }),
+      el('th', { text: '머문 날', title: '그 구간보다 깊이 빠져 있던 거래일 수' }),
       el('th', { text: '구간 일수' }),
       el('th', { text: '비중' })));
 
@@ -2252,7 +2252,7 @@
       const detail = el('tr', { class: 'sim-detail' }, el('td', { colspan: cmpRows ? '7' : '6' },
         el('div', { class: 'sim-detail-body' }, el('dl', {},
           cmpRows ? detailItem(`비교 ${cmpData.name}`, cmpVal) : null,
-          detailItem('조건일', int(r.days)),
+          detailItem('머문 날', int(r.days)),
           detailItem('구간 일수', int(r.bucket_days)),
           detailItem('비중', pct(r.bucket_pct))))));
       return [main, detail];
@@ -2289,7 +2289,7 @@
     }
     $('episodes-now').textContent = text;
     foldSum('records', r && r.depth_rank != null ? `${r.count}번 · 지금 깊이 ${r.depth_rank}번째`
-      : r ? `과거 ${r.count}번 · 지금 ${pct(r.current.depth)}` : pastDeep ? `과거 ${pastDeep}번 · 지금 최고가` : `${minPct}% 넘게 빠진 적 없음`);
+      : r ? `과거 ${r.count}번 · 지금 ${pct(r.current.depth)}` : pastDeep ? `과거 ${pastDeep}번 · 지금 최고가` : `${minPct}% 넘게 빠진 적이 없어요`);
   }
 
   // 안내 문장 아래 통계 줄: 횟수 · 평균 깊이 · 평균 하락 기간 · 평균 회복 기간
@@ -2574,18 +2574,18 @@
     const item = (label, value) => el('div', {}, el('span', { class: 'mini-label', text: label }),
       el('span', { class: 'mini-value' }, value));
     stats.hidden = false;
-    foldSum('ladder', sm.filled ? `${sm.count}번 중 ${sm.filled}번 체결 · 분할 ${signedPct(sm.avg_ladder)}` : `${sm.count}번 · 기준에 닿은 하락장 없음`);
+    foldSum('ladder', sm.filled ? `${sm.count}번 중 ${sm.filled}번 매수 · 분할 ${signedPct(sm.avg_ladder)}` : `${sm.count}번 · 기준에 닿은 하락장 없음`);
     if (!sm.filled) {
-      stats.replaceChildren(item(`${minPct}% 넘게 빠진 하락장`, `${sm.count}번`), item('체결', '기준에 닿은 하락장이 없어요'));
+      stats.replaceChildren(item(`${minPct}% 넘게 빠진 하락장`, `${sm.count}번`), item('매수', '기준에 닿은 하락장이 없어요'));
     } else {
       stats.replaceChildren(
-        item(`${minPct}% 넘게 빠진 하락장`, `${sm.count}번 중 ${sm.filled}번 체결`),
-        item('평균 수익률', ['분할 ', retSpan(sm.avg_ladder), ' / 일시 ', retSpan(sm.avg_lump), ' / 월적립 ', retSpan(sm.avg_dca)]),
-        item('분할이 이긴 횟수', `일시매수 ${sm.ladder_beats_lump}/${sm.filled} · 월적립 ${sm.ladder_beats_dca}/${sm.filled}`));
+        item(`${minPct}% 넘게 빠진 하락장`, `${sm.count}번 중 ${sm.filled}번 매수`),
+        item('평균 수익률', ['분할 ', retSpan(sm.avg_ladder), ' · 일시매수 ', retSpan(sm.avg_lump), ' · 월적립 ', retSpan(sm.avg_dca)]),
+        item('분할이 이긴 횟수', `일시매수에 ${sm.filled}번 중 ${sm.ladder_beats_lump}번 · 월적립에 ${sm.filled}번 중 ${sm.ladder_beats_dca}번`));
     }
 
     const head = el('thead', {}, el('tr', {},
-      ['고점일', '깊이', '체결', '평단', '투입액', '평가일', '분할매수', '일시매수', '월적립(12개월)'].map((h) => el('th', { text: h }))));
+      ['고점일', '깊이', '매수', '평단', '투입액', '평가일', '분할매수', '일시매수', '월적립(12개월)'].map((h) => el('th', { text: h }))));
     // 모바일에서는 핵심 열(고점일·깊이·체결·분할매수)만 보이고, 행을 누르면 나머지가 아래에 펼쳐진다(.sim-detail)
     const simAll = [...sim.rows].reverse();
     const simList = state.showAllSim ? simAll : simAll.slice(0, PREVIEW_ROWS);
@@ -2613,7 +2613,7 @@
 
     const ongoing = sim.rows.find((r) => !r.recovered && r.fills.length);
     now.textContent = ongoing
-      ? `지금 진행 중인 하락에서는 ${fillNames(ongoing.fills)}가 체결돼 평단 ${money(ongoing.avg_price, cur)}, 현재 수익률 ${signedPct(ongoing.ladder_return)}예요.`
+      ? `지금 진행 중인 하락에서는 ${fillNames(ongoing.fills)}에서 사서 평단 ${money(ongoing.avg_price, cur)}, 현재 수익률 ${signedPct(ongoing.ladder_return)}예요.`
       : '';
   }
 
