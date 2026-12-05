@@ -22,6 +22,7 @@
   };
   const EPISODE_MIN_DEPTH = -0.10;
   const PREVIEW_ROWS = 5; // 표는 5행만 미리 보여 주고 "전체 보기"로 펼친다
+  const LADDER_PREVIEW_ROWS = 7; // 하락 사다리만 7행(0%~−30%): 옆의 하락장 기록 카드(5행 + 달력 + 요약)와 바닥을 맞추려고(3차 6단계 검사기 ragged-row)
 
   function loadChartMode() {
     try { const m = localStorage.getItem('mdd.chartMode'); return m === 'price' || m === 'overlay' ? m : 'dd'; } catch { return 'dd'; }
@@ -2285,9 +2286,9 @@
     const cmpFull = cmpRows ? cmpRows.findIndex((r) => r.cum_pct >= 1 - 1e-12) : -1;
     const lastIdx = Math.max(firstFull >= 0 ? firstFull : rows.length - 1, cmpFull >= 0 ? cmpFull : (cmpRows ? rows.length - 1 : 0));
     const all = rows.slice(0, lastIdx + 1);
-    // 미리보기는 앞 5행 + 5행 밖에 있는 "현재" 행과 "저점매수" 행(띄엄띄엄 이어질 수 있다)
+    // 미리보기는 앞 7행 + 그 밖에 있는 "현재" 행과 "저점매수" 행(띄엄띄엄 이어질 수 있다)
     const isKey = (r) => (current && r.level === current.level) || (buy && r.level === buy.level);
-    const preview = all.filter((r, i) => i < PREVIEW_ROWS || isKey(r));
+    const preview = all.filter((r, i) => i < LADDER_PREVIEW_ROWS || isKey(r));
     const shown = state.showAllLadder ? all : preview;
     const cap = preview.length;
     setMore('ladder-more', all.length, cap, state.showAllLadder);
