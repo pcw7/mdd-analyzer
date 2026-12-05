@@ -36,10 +36,6 @@ jobs:
         with:
           node-version: "22"
 
-      - name: 한글 글꼴 설치 (공유 카드 이미지용)
-        continue-on-error: true
-        run: sudo apt-get install -y fonts-nanum
-
       - name: 패키지 설치
         # 잠금 파일(버전·해시 고정)로 설치한다. 갱신 방법은 README "의존성 고정과 갱신"
         run: pip install --require-hashes -r requirements.lock

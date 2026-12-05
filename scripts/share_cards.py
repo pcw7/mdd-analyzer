@@ -150,27 +150,31 @@ def summarize(entry: dict, payload: dict) -> dict:
 
 
 def page_html(s: dict, page_url: str, image_url: str, code_q: str) -> str:
+    """공유 페이지. OG 태그를 <head> 맨 앞에 둔다 — 슬랙 등은 앞 32KB 만 읽고, 카카오는 og:description 을 두 줄만 보여 주니 결론을 먼저."""
     e = html.escape
     title = f"{who(s)} 고점 대비 {fmt_pct(s['dd'])}"
     desc = (
-        f"고점 {fmt_money(s['peak'], s['currency'])} · 현재 {fmt_money(s['current'], s['currency'])} · "
-        f"최대 낙폭 {fmt_pct(s['mdd'])} · {s['asof']} 기준 — 자세한 매수 기준가는 사이트에서"
+        f"{s['verdict']} · 고점 {fmt_money(s['peak'], s['currency'])} · 현재 {fmt_money(s['current'], s['currency'])} · "
+        f"최대 낙폭 {fmt_pct(s['mdd'])} · {s['asof']} 기준"
     )
     dest = f"../../?q={code_q}"  # 앱은 ?q= 로 종목을 받는다
     return f"""<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>{e(title)}</title>
-<meta name="description" content="{e(desc)}">
 <meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(desc)}">
-<meta property="og:type" content="website">
-<meta property="og:url" content="{e(page_url)}">
 <meta property="og:image" content="{e(image_url)}">
 <meta property="og:image:width" content="{CARD_W}">
 <meta property="og:image:height" content="{CARD_H}">
+<meta property="og:image:alt" content="{e(title)} — {e(s['verdict'])}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{e(page_url)}">
+<meta property="og:site_name" content="MDD 분석기">
+<meta property="og:locale" content="ko_KR">
 <meta name="twitter:card" content="summary_large_image">
+<title>{e(title)}</title>
+<meta name="description" content="{e(desc)}">
 <meta http-equiv="refresh" content="0; url={e(dest)}">
 <script>location.replace({json.dumps(dest)});</script>
 </head>

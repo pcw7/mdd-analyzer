@@ -40,7 +40,9 @@ def test_html_has_og_tags_and_redirect(tmp_path):
     h = (tmp_path / "s" / "005930.KS" / "index.html").read_text(encoding="utf-8")
     assert '<html lang="ko">' in h
     assert 'og:title" content="삼성전자(005930.KS) 고점 대비 −12.5%"' in h
-    assert "og:description" in h and "자세한 매수 기준가는 사이트에서" in h
+    assert 'og:description" content="아직 매수 구간이 아니에요 · 기준1까지 2.9% 더 · 고점 120,000원' in h  # 결론이 먼저(카카오는 두 줄만 보여 준다)
+    assert h.index('property="og:title"') < h.index("<title>")  # OG 가 <head> 맨 앞(슬랙은 앞 32KB 만 읽는다)
+    assert 'og:site_name" content="MDD 분석기"' in h and 'og:locale" content="ko_KR"' in h
     assert 'og:image" content="https://x.github.io/mdd/s/005930.KS/card.png"' in h
     assert 'og:url" content="https://x.github.io/mdd/s/005930.KS/"' in h
     assert 'http-equiv="refresh" content="0; url=../../?q=005930.KS"' in h
