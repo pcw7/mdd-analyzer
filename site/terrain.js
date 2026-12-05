@@ -22,6 +22,25 @@
 
   const easeOutCubic = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
 
+  // 능선 기하(순수): heights = fillHeights 결과(|v|), 행마다 { y0(바닥선), xs, ys(곡선) } 를 뒤(옛 연도, 위)→앞(아래) 순서로.
+  // L = { left, right, top, height(그릴 영역 높이), min(|최저|), ds(깊이 스케일 0~1) }.
+  // 행 간격 gap = 영역 높이 / (행 수 + 2.5) 이고 최소 10px, 곡선은 행 간격의 2.5배까지 솟는다.
+  function ridgeRows(heights, rows, cols, L) {
+    const gap = Math.max(10, L.height / (rows + 2.5)), hmax = 2.5 * gap;
+    const ds = L.ds === undefined ? 1 : L.ds, min = L.min > 0 ? L.min : 1;
+    const dx = cols > 1 ? (L.right - L.left) / (cols - 1) : 0;
+    const out = [];
+    for (let r = 0; r < rows; r++) {
+      const y0 = L.top + hmax + r * gap, xs = new Array(cols), ys = new Array(cols);
+      for (let c = 0; c < cols; c++) {
+        xs[c] = L.left + c * dx;
+        ys[c] = y0 - clamp(heights[r * cols + c] / min, 0, 1) * hmax * ds;
+      }
+      out.push({ y0, xs, ys });
+    }
+    return { rows: out, gap, hmax };
+  }
+
   // 두 시점 사이 보간(t 0~1). 결과는 clampView 로 제한. 더블클릭 리셋 애니메이션에 쓴다.
   function lerpView(a, b, t) {
     const u = clamp(Number.isFinite(t) ? t : 1, 0, 1);
@@ -129,7 +148,7 @@
   function create(canvas, opts) {
     const o = opts || {};
     const ctx = canvas.getContext('2d');
-    let grid = null, base = null, hover = null, view = clampView(o.view), ds = 1;
+    let grid = null, base = null, hover = null, mode = 'mesh', rg = null, rowMin = null, view = clampView(o.view), ds = 1;
     let colors = Object.assign({}, DEFAULT_COLORS, o.colors);
     let W = 0, H = 0, dpr = 1;
     let order = null, pal = null, lay = null;
@@ -190,10 +209,76 @@
       return lay;
     }
 
+    // 행(연도)별 최저 하락 셀 열 번호
+    function rowMins() {
+      if (rowMin) return rowMin;
+      rowMin = grid.cells.map((row) => {
+        let bc = -1, bv = 0;
+        row.forEach((c, i) => { if (c && c.v < bv) { bv = c.v; bc = i; } });
+        return bc;
+      });
+      return rowMin;
+    }
+
+    function ridgeColor(yi) {
+      const bc = rowMins()[yi];
+      const v = bc >= 0 ? grid.cells[yi][bc].v : 0;
+      return parseColor(colorAt(v, grid.min, colors.top0, colors.top1));
+    }
+
+    function renderRidge() {
+      const { rows, cols } = dims();
+      const L = { left: MARGIN.l, right: W - MARGIN.r, top: MARGIN.t, height: Math.max(H - MARGIN.t - MARGIN.b, 10), min: grid.min < 0 ? -grid.min : 1, ds };
+      rg = ridgeRows(base, rows, cols, L);
+      const rgb3 = (c, a) => 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + a + ')';
+      ctx.lineJoin = 'round';
+      for (let r = 0; r < rows; r++) {
+        const { xs, ys, y0 } = rg.rows[r], col = ridgeColor(r), hot = hover && hover.yi === r;
+        ctx.beginPath(); ctx.moveTo(xs[0], y0);
+        for (let c = 0; c < cols; c++) ctx.lineTo(xs[c], ys[c]);
+        ctx.lineTo(xs[cols - 1], y0); ctx.closePath();
+        ctx.fillStyle = colors.bg; ctx.fill();            // 뒤 해가 비치지 않게 먼저 칠한다
+        ctx.fillStyle = rgb3(col, hot ? 0.2 : 0.1); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(xs[0], ys[0]);
+        for (let c = 1; c < cols; c++) ctx.lineTo(xs[c], ys[c]);
+        ctx.lineWidth = hot ? 2 : 1.5; ctx.strokeStyle = rgb3(col, hot ? 1 : 0.85); ctx.stroke();
+      }
+      ctx.font = colors.font; ctx.lineWidth = 4; ctx.strokeStyle = colors.bg; ctx.fillStyle = colors.text;
+      const text = (str, x, y) => { ctx.strokeText(str, x, y); ctx.fillText(str, x, y); };
+      let step = Math.max(1, Math.ceil(14 / rg.gap));
+      if (step > 1) step = step <= 2 ? 2 : step <= 5 ? 5 : 10;
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      for (let r = 0; r < rows; r++) {
+        if (step > 1 && grid.years[r] % step !== 0 && r !== rows - 1) continue;
+        text(String(grid.years[r]), MARGIN.l - 8, rg.rows[r].y0);
+      }
+      const q = cols === 12 ? [0, 3, 6, 9] : [0, 13, 26, 39], last = rg.rows[rows - 1];
+      ctx.textAlign = 'center';
+      for (let m = 0; m < 4; m++) text([1, 4, 7, 10][m] + '월', last.xs[q[m]], last.y0 + 14);
+    }
+
+    function hitRidge(px, py) {
+      if (!grid || !rg) return null;
+      const { rows, cols } = dims();
+      for (let r = rows - 1; r >= 0; r--) { // 앞 해부터: 곡선과 바닥선 사이면 그 해
+        const { xs, ys, y0 } = rg.rows[r];
+        if (px < xs[0] || px > xs[cols - 1]) continue;
+        const f = cols > 1 ? (px - xs[0]) / (xs[cols - 1] - xs[0]) * (cols - 1) : 0;
+        const c0 = Math.min(cols - 2, Math.max(0, Math.floor(f))), t = f - c0;
+        const yc = ys[c0] + (ys[c0 + 1] - ys[c0]) * t;
+        if (py >= yc - 3 && py <= y0 + 2) {
+          const ci = rowMins()[r];
+          return ci >= 0 ? { yi: r, ci, cell: grid.cells[r][ci] } : null;
+        }
+      }
+      return null;
+    }
+
     function render() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       if (!grid || !base || grid.cells.length < 2 || grid.cols < 2) return;
+      if (mode === 'ridge') { renderRidge(); return; }
       const { rows, cols } = dims();
       const L = layout();
       const { k, ox, oy, ca, sa, cb, sb, hh } = L;
@@ -296,6 +381,7 @@
     }
 
     function hitTest(px, py) {
+      if (mode === 'ridge') return hitRidge(px, py);
       if (!grid || !polys || !order || !vxy) return null;
       const { cols } = dims(), qc = cols - 1;
       for (let n = order.length - 1; n >= 0; n--) {
@@ -316,15 +402,22 @@
     }
 
     function cellPoint(yi, ci) {
+      if (mode === 'ridge') {
+        const r = rg && rg.rows[yi];
+        return r ? { x: r.xs[ci], y: r.ys[ci] } : null;
+      }
       if (!vxy || !grid) return null;
       const i = yi * grid.cols + ci;
       return i * 2 + 1 < vxy.length ? { x: vxy[i * 2], y: vxy[i * 2 + 1] } : null;
     }
 
     return {
-      setData(g) { hover = null; grid = g; base = g && g.cells && g.cells.length ? fillHeights(g) : null; order = null; polys = null; vxy = null; lay = null; },
+      setData(g) { hover = null; rowMin = null; rg = null; grid = g; base = g && g.cells && g.cells.length ? fillHeights(g) : null; order = null; polys = null; vxy = null; lay = null; },
       setView(v) { view = clampView(Object.assign({}, view, v)); order = null; lay = null; },
       getView() { return Object.assign({}, view); },
+      setMode(m) { mode = m === 'ridge' ? 'ridge' : 'mesh'; hover = null; },
+      getMode() { return mode; },
+      hitRidge,
       setHover(h) { hover = h && Number.isInteger(h.yi) && Number.isInteger(h.ci) ? { yi: h.yi, ci: h.ci } : null; },
       setDepthScale(s) { ds = clamp(Number.isFinite(s) ? s : 1, 0, 1); },
       setColors(c) { colors = Object.assign({}, colors, c); buildPalette(); },
@@ -334,5 +427,5 @@
     };
   }
 
-  return { create, easeOutCubic, lerpView, project, drawOrder, colorAt, shadeAt, fillHeights, clampView, DEFAULT_VIEW };
+  return { create, ridgeRows, easeOutCubic, lerpView, project, drawOrder, colorAt, shadeAt, fillHeights, clampView, DEFAULT_VIEW };
 });

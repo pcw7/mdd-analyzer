@@ -695,3 +695,6 @@ body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padd
 .terrain-tip.touch { pointer-events: auto; }
 .terrain-tip-link { padding: 0; border: 0; background: none; color: var(--accent-color); font: inherit; text-decoration: underline; cursor: pointer; }
 .chart-box:not([data-terrain="1"]) .terrain-tip { display: none; }
+
+/* 능선: 회전이 없으니 손가락 세로 스크롤은 페이지에 맡기고 커서는 포인터 */
+#terrain.ridge { touch-action: pan-y; cursor: pointer; }

@@ -120,3 +120,31 @@ test('easeOutCubic: 양끝 0·1, 중간은 선형보다 앞서고 범위 밖은 
   assert.ok(Terrain.easeOutCubic(0.5) > 0.5);
   assert.equal(Terrain.easeOutCubic(2), 1);
 });
+
+test('능선 기하: 행 순서(옛 해가 위)·높이 비례·간격 최소 10px·행 간격 2.5배 상한', () => {
+  const rows = 4, cols = 5, h = new Float32Array(rows * cols);
+  h[1 * cols + 2] = 0.5; h[3 * cols + 4] = 1;
+  const g = Terrain.ridgeRows(h, rows, cols, { left: 10, right: 110, top: 0, height: 200, min: 1, ds: 1 });
+  assert.equal(g.rows.length, rows);
+  assert.ok(g.rows[0].y0 < g.rows[1].y0 && g.rows[2].y0 < g.rows[3].y0, '앞 해일수록 아래');
+  assert.ok(Math.abs(g.rows[1].y0 - g.rows[0].y0 - g.gap) < 1e-9);
+  assert.equal(g.rows[0].xs[0], 10); assert.equal(g.rows[0].xs[cols - 1], 110);
+  assert.ok(Math.abs(g.rows[3].y0 - g.rows[3].ys[4] - 2.5 * g.gap) < 1e-9, '최저 깊이는 행 간격의 2.5배');
+  assert.ok(Math.abs((g.rows[1].y0 - g.rows[1].ys[2]) - 1.25 * g.gap) < 1e-9, '절반 깊이는 절반 높이');
+  const flat = Terrain.ridgeRows(h, rows, cols, { left: 0, right: 10, top: 0, height: 20, min: 1, ds: 0 });
+  assert.equal(flat.gap, 10, '최소 간격 10px');
+  assert.equal(flat.rows[3].ys[4], flat.rows[3].y0, '깊이 스케일 0 이면 평평');
+});
+
+test('능선 모드: render 가 연도마다 면을 채우고 hitTest 는 앞 해를 고름', () => {
+  let fills = 0;
+  const ctx = new Proxy({}, { get: (t, k) => (k === 'fill' ? () => { fills++; } : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  const cv = { clientWidth: 400, clientHeight: 300, width: 0, height: 0, getContext: () => ctx };
+  const t = Terrain.create(cv, {});
+  t.setData(makeGrid(5, 6)); t.setMode('ridge'); t.render();
+  assert.equal(fills, 10, '해마다 bg + 틴트 두 번');
+  const pt = t.cellPoint(4, 5);
+  const hit = t.hitTest(pt.x, pt.y + 1);
+  assert.ok(hit && hit.yi === 4);
+  assert.equal(t.hitTest(2, 2), null);
+});

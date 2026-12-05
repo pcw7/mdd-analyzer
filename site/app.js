@@ -1614,6 +1614,12 @@
 
   const TERRAIN_MAX_WEEK_CELLS = 1600; // 연도 x 53 이 이보다 많으면 월 격자로 줄인다
   let terrain = null, terrainGrid = null;
+  let terrainKind = null;  // 'mesh' | 'ridge'
+  function loadTerrainKind() {
+    try { const v = localStorage.getItem('mdd.terrain'); if (v === 'mesh' || v === 'ridge') return v; } catch { /* 없으면 자동 */ }
+    const small = window.innerWidth < 600, weak = (navigator.hardwareConcurrency || 8) <= 4;
+    return small || weak || RM.matches ? 'ridge' : 'mesh';
+  }
   let terrainSeen = false, terrainSym = null, terrainRising = false, riseRaf = 0;
   let terrainVisible = true, terrainDirty = false;  // 화면 밖·탭 숨김이면 그리지 않고 dirty 만 표시
 
@@ -1659,6 +1665,7 @@
     box.dataset.terrain = on ? '1' : '0';
     $('terrain-summary').textContent = '';
     $('chart-sub').classList.toggle('terrain-sub', on);
+    $('terrain-kind').hidden = !on;
     if (!on) { hideTerrainTip(); stopRise(); terrainSeen = false; return; }
     if (typeof Terrain === 'undefined' || typeof MDD.terrainGrid !== 'function') {
       $('chart-sub').textContent = '지형을 그릴 수 없어요.';
@@ -1666,6 +1673,10 @@
     }
     cv.hidden = false;
     if (!terrain) { terrain = Terrain.create(cv, {}); bindTerrain(cv); }
+    if (!terrainKind) terrainKind = loadTerrainKind();
+    terrain.setMode(terrainKind);
+    cv.classList.toggle('ridge', terrainKind === 'ridge');
+    for (const b of $('terrain-kind').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.kind === terrainKind));
     const sr = view.series;
     const nYears = new Date(sr.days[sr.days.length - 1] * 864e5).getUTCFullYear() - new Date(sr.days[0] * 864e5).getUTCFullYear() + 1;
     const step = nYears * 53 > TERRAIN_MAX_WEEK_CELLS ? 'month' : 'week';
@@ -1689,7 +1700,7 @@
     sub.classList.remove('live');
     sub.classList.add('terrain-sub');
     sub.replaceChildren(el('span', { class: 'terrain-legend' },
-      el('span', { text: `높을수록 깊은 하락 · 색은 청록(0%)→파랑(최저 ${minTxt})` }),
+      el('span', { text: terrainKind === 'ridge' ? '앞이 최근 해 · 높을수록 깊은 하락' : `높을수록 깊은 하락 · 색은 청록(0%)→파랑(최저 ${minTxt})` }),
       el('span', { class: 'terrain-ramp', 'aria-hidden': 'true' })));
 
     const rows = grid.years.map((y, i) => {
@@ -1710,6 +1721,7 @@
 
   function terrainTipText(h) {
     const g = terrainGrid, year = g.years[h.yi];
+    if (terrainKind === 'ridge') return `${year}년 · 최저 ${pct(h.cell.v, 1)} · ${fmtDay(h.cell.d)}`;
     const when = g.step === 'month' ? `${year}년 ${h.ci + 1}월` : `${year}년 ${h.ci + 1}주차`;
     return `${when} · ${fmtDay(h.cell.d)} · ${pct(h.cell.v, 1)}`;
   }
@@ -1836,7 +1848,7 @@
         cv.classList.add('dragging');
         hideTerrainTip();
       }
-      rotateTo(Terrain.clampView({ yaw: drag.view.yaw + dx * TERRAIN_YAW_PER_PX, pitch: drag.view.pitch + dy * TERRAIN_PITCH_PER_PX }));
+      if (terrainKind !== 'ridge') rotateTo(Terrain.clampView({ yaw: drag.view.yaw + dx * TERRAIN_YAW_PER_PX, pitch: drag.view.pitch + dy * TERRAIN_PITCH_PER_PX }));
     });
 
     const end = (e, cancelled) => {
@@ -1868,11 +1880,12 @@
       e.preventDefault();
       clearTimeout(clickTimer); clickTimer = 0;
       hideTerrainTip();
-      resetTerrainView();
+      if (terrainKind !== 'ridge') resetTerrainView();
     });
     cv.addEventListener('keydown', (e) => {
       const v = terrain.getView();
-      const turn = { ArrowLeft: { yaw: -TERRAIN_KEY_STEP }, ArrowRight: { yaw: TERRAIN_KEY_STEP }, ArrowUp: { pitch: -TERRAIN_KEY_STEP }, ArrowDown: { pitch: TERRAIN_KEY_STEP } }[e.key];
+      if (terrainKind === 'ridge' && e.key !== 'Enter') return;
+    const turn = { ArrowLeft: { yaw: -TERRAIN_KEY_STEP }, ArrowRight: { yaw: TERRAIN_KEY_STEP }, ArrowUp: { pitch: -TERRAIN_KEY_STEP }, ArrowDown: { pitch: TERRAIN_KEY_STEP } }[e.key];
       if (turn) {
         e.preventDefault(); hideTerrainTip();
         rotateTo(Terrain.clampView({ yaw: v.yaw + (turn.yaw || 0), pitch: v.pitch + (turn.pitch || 0) }));
@@ -2480,6 +2493,14 @@
       if (!b) return;
       state.chartMode = b.dataset.mode === 'price' ? 'price' : b.dataset.mode === 'terrain' ? 'terrain' : 'dd';
       try { if (state.chartMode !== 'terrain') localStorage.setItem('mdd.chartMode', state.chartMode); } catch { /* 저장 못 해도 괜찮아요 */ }
+      render();
+    });
+    $('terrain-kind').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || b.dataset.kind === terrainKind) return;
+      terrainKind = b.dataset.kind === 'ridge' ? 'ridge' : 'mesh';
+      try { localStorage.setItem('mdd.terrain', terrainKind); } catch { /* 저장 못 해도 괜찮아요 */ }
+      terrainSeen = false; // 종류가 바뀌면 등장부터 다시
       render();
     });
     $('compare-select').addEventListener('change', (e) => loadCompare(e.target.value));

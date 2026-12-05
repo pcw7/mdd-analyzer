@@ -59,8 +59,8 @@
 - [x] **등장·멈춤** — 처음 켤 때 깊이 스케일 0→1 600ms(easeOutCubic), 동작 줄이기면 없음. IntersectionObserver 로 화면 밖·`visibilitychange` 로 탭 숨김이면 그리지 않음. (S)
 
 ### 4단계 — 능선 뷰와 폴백 (M)
-- [ ] **ridgeline 렌더** — terrain.js 에 `drawRidges()` 추가: 연도마다 하락률 곡선을 아래→위로 겹쳐 쌓고(앞 해가 앞), 면은 surface 색으로 가려 뒤 해가 비치지 않게, 깊은 해는 색이 짙어짐. 호버로 해 강조 + 툴팁. (M)
-- [ ] **자동 선택** — 화면 너비 600px 미만이거나 `hardwareConcurrency ≤ 4` 또는 동작 줄이기면 "지형" 버튼이 능선을 기본으로, 지형은 안에서 토글. 선택은 `localStorage['mdd.terrain']` 에 저장. (S)
+- [x] **ridgeline 렌더** — terrain.js 에 `drawRidges()` 추가: 연도마다 하락률 곡선을 아래→위로 겹쳐 쌓고(앞 해가 앞), 면은 surface 색으로 가려 뒤 해가 비치지 않게, 깊은 해는 색이 짙어짐. 호버로 해 강조 + 툴팁. (M)
+- [x] **자동 선택** — 화면 너비 600px 미만이거나 `hardwareConcurrency ≤ 4` 또는 동작 줄이기면 "지형" 버튼이 능선을 기본으로, 지형은 안에서 토글. 선택은 `localStorage['mdd.terrain']` 에 저장. (S)
 
 ### 5단계 — 마감 (S)
 - [ ] **성능 측정** — 데스크톱·모바일 에뮬레이션에서 프레임 시간(드래그 중 p95), 긴 작업 수, 메모리. 목표: 프레임 8ms 이하, 긴 작업 0, 캔버스 하나. 결과를 이 문서에 기록. (S)
