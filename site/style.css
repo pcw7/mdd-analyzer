@@ -631,11 +631,16 @@ tr.buy .meter > span { background: var(--ink); }
 .offline-badge[hidden] { display: none; }
 
 /* 두 종목 비교 */
+/* 비교 칩(2차 디자인 5단계-3): 알약 모양 셀렉트, 비교 중이면 앞에 주황 점(차트의 비교 선 색) */
 .compare-box { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-small); }
 .compare-box select, .compare-box input {
-  height: var(--control-height, 32px); max-width: 150px; padding: 0 8px; border: 1px solid var(--control); border-radius: var(--radius-control);
-  background: var(--surface); color: var(--text); font: inherit;
+  height: var(--control-height, 32px); max-width: 150px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px;
+  background: none; color: var(--text); font: inherit;
 }
+.compare-box select:hover, .compare-box input:hover { border-color: var(--control); }
+.compare-dot { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--chart-2); }
+.compare-box.on .compare-dot { display: inline-block; }
+.compare-box.on select, .compare-box.on input { border-color: var(--control); }
 .compare-box [hidden] { display: none; }
 
 /* ---------- 스켈레톤(첫 로드만): 실제 요소와 같은 박스 안을 --raised 블록으로 채운다 ---------- */

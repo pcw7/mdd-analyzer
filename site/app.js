@@ -468,6 +468,7 @@
     const inp = $('compare-input');
     sel.hidden = MODE !== 'static';
     inp.hidden = MODE === 'static';
+    $('compare-box').classList.toggle('on', !!state.cmpCode);
     if (MODE === 'static') {
       const list = entries();
       if (sel.options.length !== list.length + 1) {
