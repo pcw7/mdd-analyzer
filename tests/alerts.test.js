@@ -101,3 +101,39 @@ test('levelsFor: 종목별 기준(levels)이 있으면 그것을 쓰고, 모양�
   assert.equal(alerts.levelsFor('ETF', dist, [1, 2])[0].level, -0.15);
   assert.equal(alerts.levelsFor('ETF', dist, null)[1].level, -0.2);
 });
+
+test('chunkMessage: 4,096자를 넘으면 줄 단위로 나눈다', () => {
+  const lines = Array.from({ length: 5 }, (_, i) => `${i}`.repeat(1000));
+  const parts = alerts.chunkMessage(lines.join('\n'));
+  assert.equal(parts.length, 2);
+  assert.equal(parts[0].split('\n').length, 4);
+  assert.equal(alerts.chunkMessage('짧아요').length, 1);
+  assert.equal(alerts.chunkMessage('x'.repeat(5000), 100)[0].length, 100);
+});
+
+test('sendTelegram: 실패하면 재시도하고, 4xx 는 바로 멈추고, 긴 글은 나눠 보낸다', async () => {
+  const saved = [process.env.TELEGRAM_BOT_TOKEN, process.env.TELEGRAM_CHAT_ID];
+  process.env.TELEGRAM_BOT_TOKEN = 'secret-token';
+  process.env.TELEGRAM_CHAT_ID = '1';
+  try {
+    let calls = 0;
+    const flaky = async () => { calls++; return calls < 3 ? { ok: false, status: 502, text: async () => 'bad gateway' } : { ok: true }; };
+    assert.equal(await alerts.sendTelegram('안녕', { fetchImpl: flaky, sleep: async () => {} }), true);
+    assert.equal(calls, 3);
+    calls = 0;
+    const forbidden = async () => { calls++; return { ok: false, status: 403, text: async () => 'secret-token leaked' }; };
+    await assert.rejects(() => alerts.sendTelegram('안녕', { fetchImpl: forbidden, sleep: async () => {} }), (err) => {
+      assert.ok(!err.message.includes('secret-token')); // 토큰은 가린다
+      return err.message.includes('403');
+    });
+    assert.equal(calls, 1);
+    calls = 0;
+    const ok = async () => { calls++; return { ok: true }; };
+    await alerts.sendTelegram('x'.repeat(9000), { fetchImpl: ok });
+    assert.equal(calls, 3); // 4,096 + 4,096 + 808
+  } finally {
+    [process.env.TELEGRAM_BOT_TOKEN, process.env.TELEGRAM_CHAT_ID] = saved.map((v) => v ?? '');
+    if (!saved[0]) delete process.env.TELEGRAM_BOT_TOKEN;
+    if (!saved[1]) delete process.env.TELEGRAM_CHAT_ID;
+  }
+});

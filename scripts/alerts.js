@@ -109,19 +109,64 @@ async function readPrev(src) {
   }
 }
 
-async function sendTelegram(text) {
+const TG_MAX = 4096; // 텔레그램 메시지 한 통의 글자 상한
+
+// 긴 메시지는 줄 단위로 나눈다. 한 줄이 상한보다 길면 그 줄을 상한 크기로 쪼갠다 (잘라 버리지 않는다)
+function chunkMessage(text, max = TG_MAX) {
+  const out = [];
+  let cur = '';
+  for (const line of String(text).split('\n')) {
+    const pieces = line.length > max ? line.match(new RegExp(`.{1,${max}}`, 'gs')) : [line];
+    for (const piece of pieces) {
+      if (cur && cur.length + 1 + piece.length > max) {
+        out.push(cur);
+        cur = piece;
+      } else {
+        cur = cur ? `${cur}\n${piece}` : piece;
+      }
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+// 전송: 10초 타임아웃, 실패하면 3·6초 뒤 두 번 더(4xx 는 다시 보내도 같으니 바로 멈춤, 429 는 재시도).
+// 오류 문구에 토큰이 섞이지 않게 가린다. 테스트에서는 fetchImpl·sleep 을 바꿔 끼운다
+async function sendTelegram(text, { fetchImpl = fetch, retries = 2, timeoutMs = 10000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chat = process.env.TELEGRAM_CHAT_ID;
   if (!token || !chat) {
     console.log('(TELEGRAM_BOT_TOKEN·TELEGRAM_CHAT_ID가 없어 보내지 않았어요)');
     return false;
   }
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }),
-  });
-  if (!res.ok) throw new Error(`텔레그램 전송 실패: HTTP ${res.status} ${await res.text()}`);
+  const mask = (s) => String(s).split(token).join('***');
+  for (const part of chunkMessage(text)) {
+    let lastErr = null;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ chat_id: chat, text: part, disable_web_page_preview: true }),
+          signal: ctrl.signal,
+        });
+        if (res.ok) { lastErr = null; break; }
+        lastErr = new Error(`HTTP ${res.status} ${mask((await res.text()).slice(0, 200))}`);
+        if (res.status >= 400 && res.status < 500 && res.status !== 429) break;
+      } catch (err) {
+        lastErr = new Error(mask(err && err.name === 'AbortError' ? `${timeoutMs / 1000}초 안에 응답이 없었어요` : (err && err.message) || err));
+      } finally {
+        clearTimeout(timer);
+      }
+      if (attempt < retries) {
+        console.log(`텔레그램 전송 실패(${lastErr.message}) → ${attempt + 1}번째 재시도`);
+        await sleep(3000 * (attempt + 1));
+      }
+    }
+    if (lastErr) throw new Error(`텔레그램 전송 실패: ${lastErr.message}`);
+  }
   return true;
 }
 
@@ -156,4 +201,4 @@ if (require.main === module) {
   main().then((code) => process.exit(code), (err) => { console.error(err); process.exit(1); });
 }
 
-module.exports = { DEFAULT_LEVELS, levelsFor, crossings, formatMessage, findAlerts };
+module.exports = { DEFAULT_LEVELS, levelsFor, crossings, formatMessage, findAlerts, chunkMessage, sendTelegram };
