@@ -607,7 +607,7 @@
   function countUp(node, id, num, cur) {
     const prev = kpiState[id];
     if (prev && prev.raf) cancelAnimationFrame(prev.raf);
-    const st = { target: num.value, cur, shown: num.value, raf: 0 };
+    const st = { target: num.value, cur, shown: num.value, raf: 0, node, fmt: num.fmt };
     kpiState[id] = st;
     if (!prev || prev.cur !== cur || RM.matches || !Number.isFinite(prev.shown) || !Number.isFinite(num.value) || prev.shown === num.value) return;
     const from = prev.shown;
@@ -625,6 +625,24 @@
     node.textContent = num.fmt(from);
     st.raf = requestAnimationFrame(tick);
   }
+
+  // 설정이 바뀌면 진행 중인 카운트업·reveal·intro 를 즉시 최종 상태로
+  RM.addEventListener('change', () => {
+    if (!RM.matches) return;
+    for (const st of Object.values(kpiState)) {
+      if (!st.raf) continue;
+      cancelAnimationFrame(st.raf);
+      st.raf = 0;
+      st.shown = st.target;
+      st.node.textContent = st.fmt(st.target);
+      st.node.classList.remove('counting');
+    }
+    document.querySelectorAll('.chart-reveal').forEach((c) => c.remove());
+    const root = $('result');
+    root.classList.remove('intro');
+    root.querySelectorAll('[style*="animation-delay"]').forEach((n) => { n.style.animationDelay = ''; });
+    document.documentElement.classList.remove('theme-switching');
+  });
 
   function kpi(label, value, sub, opts = {}) {
     const valueNode = el('div', opts.id ? { class: 'kpi-value', 'data-kpi': opts.id } : { class: 'kpi-value' }, value);
@@ -746,7 +764,7 @@
       a.addEventListener('click', (e) => {
         e.preventDefault();
         const t = document.querySelector(a.getAttribute('href'));
-        if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        if (t) t.scrollIntoView({ behavior: RM.matches ? 'auto' : 'smooth', block: 'start' });
       });
     }
   }

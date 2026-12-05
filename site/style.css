@@ -452,8 +452,10 @@ tr.buy .meter > span { background: var(--accent); }
 #result.intro > .kpis, #result.intro .panel { animation: card-in var(--t-base) var(--ease) both; }
 
 /* 테마 전환: 바뀌는 동안만 배경·글자색을 부드럽게(상시 transition 은 두지 않는다) */
-html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
-  transition: background-color var(--t-base) var(--ease), color var(--t-base) var(--ease), border-color var(--t-base) var(--ease) !important;
+@media (prefers-reduced-motion: no-preference) {
+  html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
+    transition: background-color var(--t-base) var(--ease), color var(--t-base) var(--ease), border-color var(--t-base) var(--ease) !important;
+  }
 }
 
 @media (max-width: 860px) {
@@ -488,7 +490,6 @@ html.theme-switching, html.theme-switching *, html.theme-switching *::before, ht
   .sim-detail dd .loss { color: var(--negative); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sim-detail-body { transition: none; }
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 
