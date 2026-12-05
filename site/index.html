@@ -91,7 +91,11 @@
         <div class="grid">
           <section class="panel span-8 chart-panel">
             <header class="panel-head">
-              <h2>고점 대비 하락률</h2>
+              <h2 id="chart-title">고점 대비 하락률</h2>
+              <div class="segmented" id="chart-mode" role="group" aria-label="차트 종류">
+                <button type="button" data-mode="dd">하락률</button>
+                <button type="button" data-mode="price">가격</button>
+              </div>
               <span class="meta" id="chart-sub"></span>
             </header>
             <div class="chart-box" id="chart-box">

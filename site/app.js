@@ -23,6 +23,10 @@
   const EPISODE_MIN_DEPTH = -0.10;
   const YEARLY_CAP = 8;
 
+  function loadChartMode() {
+    try { return localStorage.getItem('mdd.chartMode') === 'price' ? 'price' : 'dd'; } catch { return 'dd'; }
+  }
+
   const state = {
     catalog: null, // static 모드의 data/index.json
     raw: null, // 지금 보고 있는 종목의 가격
@@ -39,6 +43,7 @@
     ddByCode: {}, // api 모드: 불러온 종목의 현재 하락률
     showAllEpisodes: false,
     showAllYears: false,
+    chartMode: loadChartMode(), // 'dd'(하락률) | 'price'(가격, 로그)
   };
   const cache = new Map();
   let chart = null;
@@ -336,6 +341,7 @@
     const nativeCur = raw.currency;
     $('currency').hidden = !nativeCur || nativeCur === 'KRW';
     $('currency-native').textContent = CURRENCY_NAMES[nativeCur] || nativeCur || '현지통화';
+    for (const b of $('chart-mode').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.mode === state.chartMode));
     for (const b of $('currency').querySelectorAll('button')) {
       b.setAttribute('aria-pressed', String(b.dataset.view === state.view));
       if (b.dataset.view === 'krw') {
@@ -535,6 +541,16 @@
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
   }
 
+  // 소수 없는 금액(차트 눈금·기준가 이름용)
+  function moneyInt(v, cur) {
+    if (!cur) return Math.round(v).toLocaleString('ko-KR');
+    try {
+      return new Intl.NumberFormat('ko-KR', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(v);
+    } catch {
+      return `${Math.round(v).toLocaleString('ko-KR')} ${cur}`;
+    }
+  }
+
   function renderChart(view, cur, thresholds, buy) {
     const s = view.summary;
     $('chart-sub').textContent = `${fmtDay(s.first_day)} ~ ${fmtDay(s.last_day)} · 일별 종가`;
@@ -550,10 +566,15 @@
     }
     if (notice) notice.remove();
     canvas.hidden = false;
+    const priceMode = state.chartMode === 'price';
+    $('chart-title').textContent = priceMode ? '가격 (로그)' : '고점 대비 하락률';
+    canvas.setAttribute('aria-label', priceMode
+      ? '종가를 로그 눈금으로 그린 가격 차트. 기준가는 점선으로 표시해요. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.'
+      : '고점 대비 하락률 추이 차트. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.');
     const sr = view.series;
     const n = sr.days.length;
     const pts = new Array(n);
-    for (let i = 0; i < n; i++) pts[i] = { x: sr.days[i] * 864e5, y: sr.dd[i] * 100, c: sr.close[i] };
+    for (let i = 0; i < n; i++) pts[i] = { x: sr.days[i] * 864e5, y: priceMode ? sr.close[i] : sr.dd[i] * 100, c: sr.close[i], d: sr.dd[i] * 100 };
 
     const c = {
       font: css('--font'), hue: css('--hue'), hueFill: css('--hue-fill'), text: css('--text'),
@@ -568,13 +589,30 @@
     const ymin = Math.max(-100, Math.floor((deepest - step * 0.25) / step) * step);
 
     const lines = [];
-    if (buy) lines.push({ value: buy.level, label: `저점매수 ${pct(buy.level / 100, 0)}`, color: c.text, bold: true });
-    for (const t of thresholds) lines.push({ value: t.level * 100, label: `${t.name} ${pct(t.level, 0)}`, color: c.faint });
+    const priceAt = (level) => s.ath * (1 + level);
+    if (priceMode) {
+      lines.push({ value: s.ath, label: `최고가 ${moneyInt(s.ath, cur)}`, color: c.muted });
+      if (buy) lines.push({ value: priceAt(buy.level / 100), label: `저점매수 ${moneyInt(priceAt(buy.level / 100), cur)}`, color: c.text, bold: true });
+      for (const t of thresholds) lines.push({ value: priceAt(t.level), label: `${t.name} ${moneyInt(priceAt(t.level), cur)}`, color: c.faint });
+    } else {
+      if (buy) lines.push({ value: buy.level, label: `저점매수 ${pct(buy.level / 100, 0)}`, color: c.text, bold: true });
+      for (const t of thresholds) lines.push({ value: t.level * 100, label: `${t.name} ${pct(t.level, 0)}`, color: c.faint });
+    }
 
     // 주석: 현재 위치, 최대 하락 지점
     const mddI = sr.days.indexOf(s.mdd_day);
     const notes = [{ x: pts[n - 1].x, y: pts[n - 1].y, label: `현재 ${pct(s.current_dd)}`, hue: true }];
     if (mddI >= 0 && mddI !== n - 1) notes.push({ x: pts[mddI].x, y: pts[mddI].y, label: `최대 하락 ${pct(s.mdd)} · ${fmtDay(s.mdd_day).slice(0, 7)}` });
+    if (priceMode) {
+      const peakI = sr.days.indexOf(s.mdd_peak_day);
+      if (peakI >= 0 && peakI !== mddI) notes.push({ x: pts[peakI].x, y: pts[peakI].y, label: `고점 ${fmtDay(s.mdd_peak_day).slice(0, 7)}` });
+    }
+    // 가격 모드의 y 범위: 종가와 기준가가 모두 들어가게 약간 여유를 둔다
+    let pmin = Infinity;
+    if (priceMode) {
+      for (const p of pts) if (p.y < pmin) pmin = p.y;
+      for (const l of lines) if (l.value < pmin) pmin = l.value;
+    }
 
     let tickMode = 'year';
     Chart.defaults.font.family = c.font;
@@ -589,7 +627,7 @@
           borderColor: c.hue,
           borderWidth: 1.5,
           backgroundColor: c.hueFill,
-          fill: 'origin',
+          fill: priceMode ? false : 'origin',
           pointRadius: 0,
           pointHitRadius: 0,
           pointHoverRadius: 4,
@@ -624,7 +662,7 @@
             caretSize: 0,
             callbacks: {
               title: (items) => fmtDay(Math.round(items[0].raw.x / 864e5)),
-              label: (item) => [`고점 대비 ${pct(item.raw.y / 100)}`, `종가 ${money(item.raw.c, cur)}`],
+              label: (item) => [`고점 대비 ${pct(item.raw.d / 100)}`, `종가 ${money(item.raw.c, cur)}`],
             },
           },
         },
@@ -651,7 +689,22 @@
               },
             },
           },
-          y: {
+          y: priceMode ? {
+            type: 'logarithmic',
+            min: pmin / 1.08,
+            max: s.ath * 1.08,
+            grid: { color: c.grid, drawTicks: false },
+            border: { display: false },
+            ticks: {
+              color: c.faint,
+              padding: 8,
+              callback: (v) => {
+                // 1·2·5 계열 눈금만 이름을 붙인다
+                const lead = Number((v / 10 ** Math.floor(Math.log10(v))).toPrecision(3));
+                return lead === 1 || lead === 2 || lead === 5 ? moneyInt(v, cur) : '';
+              },
+            },
+          } : {
             min: ymin,
             max: 0,
             grid: {
@@ -729,7 +782,7 @@
     const pastDeep = episodes.filter((e) => e.recovered && e.depth <= EPISODE_MIN_DEPTH + 1e-12).length;
     let text;
     if (r && r.depth_rank != null) {
-      text = `지금 하락(${pct(r.current.depth)} · ${span(r.current.calendar_days)})은 ${minPct}% 넘게 빠진 과거 ${r.count}번 중 깊이 ${r.depth_rank}번째, 기간 ${r.length_rank}번째예요.`;
+      text = `지금 하락(저점 ${pct(r.current.depth)} · ${span(r.current.calendar_days)}째)은 ${minPct}% 넘게 빠진 과거 ${r.count}번 중 깊이 ${r.depth_rank}번째, 기간 ${r.length_rank}번째예요.`;
     } else if (r) {
       text = `지금은 ${pct(r.current.depth)} 빠진 상태예요. ${minPct}% 넘게 빠진 하락장은 ${r.count ? `과거 ${r.count}번 있었어요.` : '아직 없었어요.'}`;
     } else if (pastDeep) {
@@ -974,6 +1027,13 @@
       const b = e.target.closest('button');
       if (!b || b.disabled) return;
       state.view = b.dataset.view;
+      render();
+    });
+    $('chart-mode').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      state.chartMode = b.dataset.mode === 'price' ? 'price' : 'dd';
+      try { localStorage.setItem('mdd.chartMode', state.chartMode); } catch { /* 저장 못 해도 괜찮아요 */ }
       render();
     });
     $('episodes-more').addEventListener('click', () => {
