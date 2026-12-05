@@ -221,3 +221,66 @@ def test_build_writes_index_prices_and_fx(monkeypatch, tmp_path):
     assert (tmp_path / "data" / "QQQ.json").exists()
     assert (tmp_path / "data" / "005930.KS.json").exists()
     assert (tmp_path / "data" / "fx" / "USD.json").exists()
+
+
+def test_build_keeps_old_data_when_everything_fails(monkeypatch, tmp_path):
+    monkeypatch.setattr(data, "load", lambda code: (_ for _ in ()).throw(data.NotFound("없음")))
+    out = tmp_path / "data"
+    out.mkdir()
+    (out / "stale.json").write_text("{}")
+
+    result = build_data.build([{"code": "NOPE"}], out_dir=out, sleep=lambda s: None)
+
+    assert result["ok"] == 0
+    assert (out / "stale.json").exists()  # 전부 실패하면 지난번 데이터를 그대로 둔다
+    assert not (tmp_path / "data.tmp").exists()
+
+
+def test_build_records_processing_error_and_continues(monkeypatch, tmp_path):
+    good = ("QQQ", frame([1.0, 2.0]), {"currency": "USD"})
+    monkeypatch.setattr(data, "load", lambda code: good if code == "QQQ" else ("BAD", frame([1.0]), {"currency": "USD"}))
+    real_payload = data.payload
+
+    def payload(symbol, df, meta):
+        if symbol == "BAD":
+            raise TypeError("이상한 데이터")
+        return real_payload(symbol, df, meta)
+
+    monkeypatch.setattr(data, "payload", payload)
+    monkeypatch.setattr(data, "load_fx", lambda cur: pd.Series([1300.0], index=pd.to_datetime(["2010-01-01"])))
+
+    result = build_data.build([{"code": "BAD"}, {"code": "QQQ"}], out_dir=tmp_path / "data", sleep=lambda s: None)
+
+    assert result["ok"] == 1
+    assert [code for code, _ in result["failures"]] == ["BAD"]
+    assert (tmp_path / "data" / "QQQ.json").exists()
+
+
+def test_main_exit_code_is_1_when_any_ticker_fails(monkeypatch, capsys):
+    monkeypatch.setattr(build_data, "build", lambda tickers: {"ok": 14, "failures": [("GCW00", "없음")]})
+    assert build_data.main() == 1
+    assert "GCW00" in capsys.readouterr().out
+
+    monkeypatch.setattr(build_data, "build", lambda tickers: {"ok": 15, "failures": []})
+    assert build_data.main() == 0
+
+
+def test_with_retry_backs_off_and_gives_up(monkeypatch):
+    waits = []
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        raise ConnectionError("끊김")
+
+    with pytest.raises(ConnectionError):
+        build_data.with_retry(flaky, "X", sleep=waits.append)
+    assert calls["n"] == build_data.RETRIES + 1
+    assert waits == [5, 10, 20]
+
+    def gone():
+        raise data.NotFound("없음")
+
+    with pytest.raises(data.NotFound):
+        build_data.with_retry(gone, "X", sleep=waits.append)
+    assert waits == [5, 10, 20]  # 없는 종목은 재시도하지 않는다

@@ -23,7 +23,7 @@ import data  # noqa: E402
 
 TICKERS_FILE = ROOT / "tickers.json"
 OUT_DIR = ROOT / "site" / "data"
-RETRIES = 2
+RETRIES = 3  # 야후가 잠시 막으면(429) 몇 초 뒤 다시 시도한다: 5초 → 10초 → 20초
 
 
 def file_name(symbol: str) -> str:
@@ -50,14 +50,29 @@ def with_retry(fn, label: str, sleep=time.sleep):
             if attempt == RETRIES:
                 raise
             print(f"  {label}: {exc} → {attempt + 1}번째 재시도")
-            sleep(2 * (attempt + 1))
+            sleep(5 * 2**attempt)
 
 
 def build(tickers: list[dict], out_dir: Path = OUT_DIR, sleep=time.sleep) -> dict:
-    # 지난번에 만든 파일이 남지 않도록 비우고 시작한다.
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True)
+    """종목 데이터를 받아 out_dir에 쓴다. 돌려주는 값: {"ok": 성공 수, "failures": [(코드, 이유), ...]}
+
+    새 파일은 임시 폴더에 만들고 끝에 한 번에 바꿔 넣는다. 중간에 멈춰도 지난번 데이터가 남아 있게.
+    """
+    tmp_dir = out_dir.with_name(out_dir.name + ".tmp")
+    if tmp_dir.exists():
+        shutil.rmtree(tmp_dir)
+    tmp_dir.mkdir(parents=True)
+    result = _build_into(tickers, tmp_dir, sleep)
+    if result["ok"]:
+        if out_dir.exists():
+            shutil.rmtree(out_dir)
+        tmp_dir.rename(out_dir)
+    else:
+        shutil.rmtree(tmp_dir)
+    return result
+
+
+def _build_into(tickers: list[dict], out_dir: Path, sleep) -> dict:
 
     entries: list[dict] = []
     failures: list[tuple[str, str]] = []
@@ -68,18 +83,18 @@ def build(tickers: list[dict], out_dir: Path = OUT_DIR, sleep=time.sleep) -> dic
         code = str(item["code"]).strip()
         try:
             symbol, df, meta = with_retry(lambda: data.load(code), code, sleep)
+            if symbol in seen:
+                continue
+            seen.add(symbol)
+            # 받은 뒤의 가공도 같은 try 안에서 한다. 한 종목의 이상한 데이터가 전체 빌드를 멈추지 않게.
+            p = data.payload(symbol, df, meta)
+            name = file_name(symbol)
+            write_json(out_dir / name, p)
+            last_close = p["close"][-1]
         except Exception as exc:
             failures.append((code, str(exc)))
             print(f"✗ {code}: {exc}")
             continue
-        if symbol in seen:
-            continue
-        seen.add(symbol)
-
-        p = data.payload(symbol, df, meta)
-        name = file_name(symbol)
-        write_json(out_dir / name, p)
-        last_close = p["close"][-1]
         entries.append(
             {
                 "code": code,
@@ -134,8 +149,11 @@ def main() -> int:
     result = build(tickers)
     print(f"\n완료: {result['ok']}개 종목 저장 → {OUT_DIR}")
     if result["failures"]:
-        print(f"실패 {len(result['failures'])}건: " + ", ".join(code for code, _ in result["failures"]))
-    return 0 if result["ok"] else 1
+        # 하나라도 실패하면 1을 돌려준다. 배포 워크플로는 여기서 멈추고 이전 사이트를 그대로 둔다.
+        # (일부만 빠진 사이트를 올리는 것보다 하루 늦은 사이트가 낫고, 실패 알림 메일로 바로 알 수 있다.)
+        print(f"실패 {len(result['failures'])}건: " + ", ".join(f"{code} ({why})" for code, why in result["failures"]))
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
