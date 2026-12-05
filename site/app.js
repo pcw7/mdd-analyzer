@@ -693,7 +693,7 @@
     $('hero-num').textContent = '';
     $('hero-sub').textContent = '';
     $('hero-status').replaceChildren();
-    $('hero-verdict').replaceChildren();
+    $('verdict-text').replaceChildren();
     $('hero-chips').replaceChildren();
     $('hero-spark').replaceChildren();
     $('hero-spark-box').querySelector('.spark-dot')?.remove();
@@ -831,7 +831,7 @@
   // 오늘의 결론 한 줄: 닿은 기준과, 시뮬레이터 카드의 계획(기준별 몫·투자금)대로면 지금까지 얼마를 샀을지.
   // 과거가 반복된다는 뜻이 아니라 "입력한 계획대로면"이라는 조건을 문장 앞에 둔다
   function renderVerdict(view, cur, thresholds, buy, atPeak) {
-    const box = $('hero-verdict');
+    const box = $('verdict-text'); // 3차 1단계-1: 결론은 큰 숫자·등락 한 쌍 바로 아래 15px 잉크색. 상태 칩은 같은 줄 끝(#hero-status)
     box.replaceChildren();
     ensureLadderBudget(cur);
     const check = MDD.checkLadder($('ladder-budget').value, [0, 1, 2, 3].map((i) => $(`ladder-s${i}`).value));
