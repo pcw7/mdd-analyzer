@@ -633,7 +633,7 @@
       countUp(valueNode, opts.id, opts.num, opts.cur);
     }
     return el('div', { class: opts.lead ? 'kpi lead' : 'kpi' },
-      el('div', { class: 'kpi-label', text: label }),
+      el('div', { class: 'kpi-label' }, label, opts.help ? el('button', { type: 'button', class: 'info', 'aria-label': '설명', 'aria-expanded': 'false', 'data-help': 'help-kpi' }, 'ⓘ') : null),
       valueNode,
       sub ? el('div', { class: 'kpi-sub', text: sub }) : null);
   }
@@ -646,7 +646,7 @@
   function renderKpis(s, cur) {
     const longest = s.longest;
     $('kpis').replaceChildren(
-      kpi('고점 대비 현재', pct(s.current_dd), `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}${s.recover_needed > 0 ? ` · 회복까지 ${recoverText(s.recover_needed)}` : ''}`, { lead: true, id: 'current', cur, num: { value: s.current_dd, fmt: (v) => pct(v) } }),
+      kpi('고점 대비 현재', pct(s.current_dd), `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}${s.recover_needed > 0 ? ` · 회복까지 ${recoverText(s.recover_needed)}` : ''}`, { lead: true, help: true, id: 'current', cur, num: { value: s.current_dd, fmt: (v) => pct(v) } }),
       kpi('현재가', money(s.last_close, cur), `${fmtDay(s.last_day)} 종가`, { id: 'price', cur, num: { value: s.last_close, fmt: (v) => money(v, cur) } }),
       kpi('최대 하락', pct(s.mdd), `${fmtDay(s.mdd_peak_day)} → ${fmtDay(s.mdd_day)}${s.mdd_recover_needed > 0 ? ` · 회복에 ${recoverText(s.mdd_recover_needed)}` : ''}`, { id: 'mdd', cur, num: { value: s.mdd, fmt: (v) => pct(v) } }),
       kpi('평균 하락률', pct(s.avg_dd), '매일의 고점 대비 하락률 평균', { id: 'avg', cur, num: { value: s.avg_dd, fmt: (v) => pct(v) } }),
@@ -749,6 +749,57 @@
         if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
       });
     }
+  }
+
+  // ⓘ 설명 팝오버: popover 속성이 있으면 그걸 쓰고(바깥 클릭·Esc 는 브라우저가 처리), 없으면 같은 요소를 직접 열고 닫는다
+  function initHelp() {
+    const native = typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype;
+    if (!native) document.documentElement.classList.add('no-popover');
+    let openPop = null;
+    let openBtn = null;
+    const place = (pop, btn) => {
+      const r = btn.getBoundingClientRect();
+      const w = pop.offsetWidth;
+      pop.style.left = `${Math.max(16, Math.min(r.left, innerWidth - w - 16))}px`;
+      const h = pop.offsetHeight;
+      const below = r.bottom + 6;
+      // 아래 공간(하단 탭 포함 56px)이 모자라면 버튼 위로 띄운다
+      pop.style.top = `${below + h > innerHeight - 56 && r.top - 6 - h >= 8 ? r.top - 6 - h : below}px`;
+    };
+    const setOpen = (pop, btn, open) => {
+      if (native) { if (open) pop.showPopover(); else if (pop.matches(':popover-open')) pop.hidePopover(); }
+      else pop.classList.toggle('open', open);
+      if (open) { openPop = pop; openBtn = btn; place(pop, btn); pop.focus({ preventScroll: true }); }
+      btn.setAttribute('aria-expanded', String(open));
+      if (!open) { if (openPop === pop) { openPop = null; openBtn = null; } btn.focus({ preventScroll: true }); }
+    };
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest ? e.target.closest('.info') : null;
+      if (btn) {
+        const pop = document.getElementById(btn.dataset.help);
+        const was = pop === openPop;
+        if (openPop && !was) setOpen(openPop, openBtn, false);
+        setOpen(pop, btn, !was);
+        return;
+      }
+      if (!native && openPop && !openPop.contains(e.target)) setOpen(openPop, openBtn, false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !native && openPop) setOpen(openPop, openBtn, false);
+    });
+    if (native) {
+      // Esc·바깥 클릭으로 닫혔을 때 버튼 상태와 포커스를 맞춘다
+      document.addEventListener('toggle', (e) => {
+        const pop = e.target;
+        if (!pop.classList || !pop.classList.contains('help-pop') || e.newState !== 'closed') return;
+        const btn = document.querySelector(`.info[data-help="${pop.id}"][aria-expanded="true"]`);
+        if (!btn) return;
+        btn.setAttribute('aria-expanded', 'false');
+        if (openPop === pop) { openPop = null; openBtn = null; }
+        btn.focus({ preventScroll: true });
+      }, true);
+    }
+    addEventListener('resize', () => { if (openPop) setOpen(openPop, openBtn, false); });
   }
 
   function initLinks() {
@@ -1757,6 +1808,7 @@
       render();
     });
     initTabbar();
+    initHelp();
     $('ladder-more').addEventListener('click', () => {
       state.showAllLadder = !state.showAllLadder;
       render();

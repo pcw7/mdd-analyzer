@@ -335,11 +335,30 @@ tr.buy .meter > span { background: var(--accent); }
 .card-link[hidden] { display: none; }
 
 /* ---------- 읽는 법 ---------- */
-.guide dl { display: grid; gap: 4px; }
-.guide dt { font-weight: 500; }
-.guide dt:not(:first-child) { margin-top: 12px; }
-.guide dd { color: var(--muted); }
-
+/* ---------- ⓘ 설명 팝오버 ---------- */
+.head-title { display: inline-flex; align-items: baseline; gap: var(--space-1); min-width: 0; }
+.info {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: var(--radius-control); background: transparent; color: var(--faint);
+  font: inherit; line-height: 1; cursor: pointer; align-self: center;
+  transition: color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+.info:hover, .info[aria-expanded="true"] { color: var(--text); background: var(--raised); }
+.help-pop {
+  position: fixed; inset: auto; margin: 0; z-index: 30; width: max-content; max-width: min(340px, calc(100vw - 32px));
+  padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); font-size: var(--fs-small); line-height: 18px;
+  opacity: 1; transition: opacity var(--t-fast) var(--ease), display var(--t-fast) allow-discrete, overlay var(--t-fast) allow-discrete;
+}
+@starting-style { .help-pop:popover-open { opacity: 0; } }
+.help-pop:not(:popover-open) { opacity: 0; }
+.no-popover .help-pop { display: none; }
+.no-popover .help-pop.open { display: block; }
+.help-pop:focus { outline: none; }
+.help-pop dl { display: grid; gap: 4px; }
+.help-pop dt { font-weight: 500; }
+.help-pop dt:not(:first-child) { margin-top: var(--space-3); }
+.help-pop dd { color: var(--muted); }
 .footer { margin-top: 24px; color: var(--faint); font-size: var(--fs-small); line-height: 18px; max-width: 760px; }
 
 .phone-only { display: none; }

@@ -48,7 +48,7 @@
           <button type="button" data-theme-pref="light" aria-pressed="false">라이트</button>
           <button type="button" data-theme-pref="dark" aria-pressed="false">다크</button>
         </div>
-        <p>개인 참고용 비상업 도구예요. 투자 권유가 아니에요.</p>
+        <p>개인 참고용 비상업 도구예요. 투자 권유가 아니에요. <button type="button" class="info" aria-label="설명" aria-expanded="false" data-help="help-data">ⓘ</button></p>
         <a href="https://github.com/pcw7/mdd-analyzer">GitHub</a>
       </div>
     </aside>
@@ -110,7 +110,7 @@
         <div class="grid">
           <section class="panel span-8 chart-panel" id="chart-panel">
             <header class="panel-head">
-              <h2 id="chart-title">고점 대비 하락률</h2>
+              <span class="head-title"><h2 id="chart-title">고점 대비 하락률</h2><button type="button" class="info" aria-label="설명" aria-expanded="false" data-help="help-cmp">ⓘ</button></span>
               <div class="segmented" id="chart-mode" role="group" aria-label="차트 종류">
                 <button type="button" data-mode="dd">하락률</button>
                 <button type="button" data-mode="price">가격</button>
@@ -125,7 +125,7 @@
 
           <section class="panel span-4 levels-panel" id="levels-panel">
             <header class="panel-head">
-              <h2>매수 기준가</h2>
+              <span class="head-title"><h2>매수 기준가</h2><button type="button" class="info" aria-label="설명" aria-expanded="false" data-help="help-buy">ⓘ</button></span>
               <span class="meta">과거 최고가 기준</span>
             </header>
             <div class="levels">
@@ -170,7 +170,7 @@
 
           <section class="panel span-12" id="ladder">
             <header class="panel-head">
-              <h2>분할매수 시뮬레이션</h2>
+              <span class="head-title"><h2>분할매수 시뮬레이션</h2><button type="button" class="info" aria-label="설명" aria-expanded="false" data-help="help-sim">ⓘ</button></span>
               <span class="meta">기준가마다 돈을 나눠 두고 과거 하락장마다 샀다면</span>
             </header>
             <div class="ladder-inputs">
@@ -185,13 +185,13 @@
             <div class="scroll-hint"><div class="table-wrap"><table class="table" id="ladder-table"></table></div></div>
             <button type="button" class="card-link" id="sim-more" hidden></button>
             <p class="panel-note" id="ladder-now"></p>
-            <p class="panel-note ladder-foot">분할은 기준가에 닿은 첫날 종가로 그 몫을 사요. 일시는 첫 체결일에 투자금 전부를 사고, 월적립은 첫 체결일부터 12개월에 나눠 사요(회복 전에 끝나면 그때까지 쓴 돈만 계산해요). 평가는 회복일(진행 중이면 마지막 날) 종가 기준이고, 수수료·세금·배당은 빼요. 과거 기록으로 본 가정이고 미래를 보장하지 않아요. 기준가는 그때마다 바뀌는 값이라 실제로는 더 늦게 사거나 못 샀을 수 있어요.</p>
+            <p class="panel-note ladder-foot">과거 기록으로 본 가정이고 미래를 보장하지 않아요.</p>
           </section>
 
 
           <section class="panel span-6">
             <header class="panel-head">
-              <h2>하락 사다리</h2>
+              <span class="head-title"><h2>하락 사다리</h2><button type="button" class="info" aria-label="설명" aria-expanded="false" data-help="help-rec">ⓘ</button></span>
               <span class="meta">5% 구간마다 그 가격과 머문 날</span>
             </header>
             <div class="scroll-hint"><div class="table-wrap"><table class="table" id="dist"></table></div></div>
@@ -210,35 +210,13 @@
             <button type="button" class="card-link" id="episodes-more" hidden></button>
           </section>
 
-          <section class="panel span-7">
+          <section class="panel span-12">
             <header class="panel-head">
               <h2>연도별 요약</h2>
               <span class="meta">최근 순</span>
             </header>
             <div class="scroll-hint"><div class="table-wrap"><table class="table" id="yearly"></table></div></div>
             <button type="button" class="card-link" id="yearly-more" hidden></button>
-          </section>
-
-          <section class="panel span-5 guide">
-            <header class="panel-head">
-              <h2>읽는 법</h2>
-            </header>
-            <dl>
-              <dt>고점 대비 하락률</dt>
-              <dd>그날까지의 최고 종가에서 몇 % 빠져 있는지예요. 0%면 최고가를 새로 쓴 날이에요.</dd>
-              <dt>두 종목 비교</dt>
-              <dd>주소에 ?compare=SPY를 붙이거나 차트 위 비교 상자에서 고르면, 두 종목의 하락률을 겹쳐 볼 수 있어요. 두 종목이 함께 있는 기간만 보고 그 안에서 고점을 다시 잡아요.</dd>
-              <dt>회복률</dt>
-              <dd>하락폭이 그 구간보다 얕았던 날의 비율이에요. 예를 들어 −70% 행이 90%면, 거래일의 90%는 −70%보다 덜 빠져 있었다는 뜻이에요.</dd>
-              <dt>회복 필요 수익률</dt>
-              <dd>떨어진 만큼 올라서는 게 아니라 더 올라야 원금이 돌아와요. 하락이 클수록 필요한 수익률은 훨씬 커져요. 예를 들어 −50%는 +100%, −75%는 +300%가 필요해요.</dd>
-              <dt>분할매수 시뮬레이션</dt>
-              <dd>기준가마다 돈을 나눠 두고 과거 하락장마다 그 계획대로 샀다면 수익률이 어땠는지 보여줘요. 일시매수·월적립과 비교하는 과거 기록이고 미래를 보장하지 않아요.</dd>
-              <dt>저점매수 구간</dt>
-              <dd>회복률이 기준을 처음 넘는 구간이에요. 기준은 ETF·지수 80%, 개별 종목 90%를 기본으로 써요.</dd>
-              <dt>데이터</dt>
-              <dd>Yahoo Finance의 일별 종가예요. 원화 기준은 같은 날 환율로 바꾼 값이고, 환율은 2003년 12월부터 있어요.</dd>
-            </dl>
           </section>
         </div>
 
@@ -252,6 +230,12 @@
       <a href="#kpis">요약</a><a href="#chart-panel">차트</a><a href="#levels-panel">기준가</a><a href="#records">기록</a>
     </nav>
   </div>
+  <div popover id="help-cmp" class="help-pop" role="dialog" aria-label="두 종목 비교" tabindex="-1"><dl><dt>두 종목 비교</dt><dd>주소에 ?compare=SPY를 붙이거나 차트 위 비교 상자에서 고르면, 두 종목의 하락률을 겹쳐 볼 수 있어요. 두 종목이 함께 있는 기간만 보고 그 안에서 고점을 다시 잡아요.</dd></dl></div>
+  <div popover id="help-buy" class="help-pop" role="dialog" aria-label="저점매수 구간" tabindex="-1"><dl><dt>저점매수 구간</dt><dd>회복률이 기준을 처음 넘는 구간이에요. 기준은 ETF·지수 80%, 개별 종목 90%를 기본으로 써요.</dd></dl></div>
+  <div popover id="help-rec" class="help-pop" role="dialog" aria-label="회복률" tabindex="-1"><dl><dt>회복률</dt><dd>하락폭이 그 구간보다 얕았던 날의 비율이에요. 예를 들어 −70% 행이 90%면, 거래일의 90%는 −70%보다 덜 빠져 있었다는 뜻이에요.</dd></dl></div>
+  <div popover id="help-sim" class="help-pop" role="dialog" aria-label="분할매수 시뮬레이션" tabindex="-1"><dl><dt>분할매수 시뮬레이션</dt><dd>기준가마다 돈을 나눠 두고 과거 하락장마다 그 계획대로 샀다면 수익률이 어땠는지 보여줘요. 일시매수·월적립과 비교하는 과거 기록이에요.</dd><dt>계산 방식</dt><dd>분할은 기준가에 닿은 첫날 종가로 그 몫을 사요. 일시는 첫 체결일에 투자금 전부를 사고, 월적립은 첫 체결일부터 12개월에 나눠 사요(회복 전에 끝나면 그때까지 쓴 돈만 계산해요). 평가는 회복일(진행 중이면 마지막 날) 종가 기준이고, 수수료·세금·배당은 빼요. 과거 기록으로 본 가정이고 미래를 보장하지 않아요. 기준가는 그때마다 바뀌는 값이라 실제로는 더 늦게 사거나 못 샀을 수 있어요.</dd></dl></div>
+  <div popover id="help-data" class="help-pop" role="dialog" aria-label="데이터" tabindex="-1"><dl><dt>데이터</dt><dd>Yahoo Finance의 일별 종가예요. 원화 기준은 같은 날 환율로 바꾼 값이고, 환율은 2003년 12월부터 있어요.</dd></dl></div>
+  <div popover id="help-kpi" class="help-pop" role="dialog" aria-label="고점 대비 하락률" tabindex="-1"><dl><dt>고점 대비 하락률</dt><dd>그날까지의 최고 종가에서 몇 % 빠져 있는지예요. 0%면 최고가를 새로 쓴 날이에요.</dd><dt>회복 필요 수익률</dt><dd>떨어진 만큼 올라서는 게 아니라 더 올라야 원금이 돌아와요. 하락이 클수록 필요한 수익률은 훨씬 커져요. 예를 들어 −50%는 +100%, −75%는 +300%가 필요해요.</dd></dl></div>
   <script defer src="app.js"></script>
 </body>
 </html>
