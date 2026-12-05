@@ -113,33 +113,71 @@ def page_html(s: dict, page_url: str, image_url: str, code_q: str) -> str:
 """
 
 
-def _font(size: int):
-    for path in FONT_CANDIDATES:
+FONT_DIR = Path(__file__).resolve().parent / "fonts"  # 사이트와 같은 글꼴(3차 5단계-1): Geist 700(라틴·숫자), Noto Sans KR 500·700(한글). scripts/make_fonts.py 로 만든다
+_FONT_CACHE: dict = {}
+
+
+def _load(path, size: int):
+    key = (str(path), size)
+    if key not in _FONT_CACHE:
         try:
-            return ImageFont.truetype(path, size)
-        except Exception:
-            continue
+            _FONT_CACHE[key] = ImageFont.truetype(str(path), size)
+        except Exception:  # noqa: BLE001 — 없으면 None
+            _FONT_CACHE[key] = None
+    return _FONT_CACHE[key]
+
+
+def _font(size: int, weight: int = 700):
+    """글꼴 한 쌍(라틴·숫자용, 한글용). 번들이 없으면 시스템 글꼴 하나로 둘 다 쓴다."""
+    latin = _load(FONT_DIR / "Geist-700.ttf", size)
+    kr = _load(FONT_DIR / ("NotoSansKR-700.ttf" if weight >= 600 else "NotoSansKR-500.ttf"), size)
+    if latin and kr:
+        return latin, kr
+    for path in FONT_CANDIDATES:
+        f = _load(path, size)
+        if f:
+            return f, f
     try:
-        return ImageFont.load_default(size)  # Pillow 10.1 이상
-    except Exception:
-        return ImageFont.load_default()
+        f = ImageFont.load_default(size)  # Pillow 10.1 이상
+    except Exception:  # noqa: BLE001
+        f = ImageFont.load_default()
+    return f, f
+
+
+def _is_latin(ch: str) -> bool:
+    return " " <= ch <= "~" or ch in "−·"
+
+
+def draw_text(d, x: int, y: int, text: str, size: int, fill, weight: int = 700) -> int:
+    """한 줄을 글자마다 글꼴을 골라(라틴·숫자는 Geist, 나머지는 Noto Sans KR) 그린다. y 는 기준선(baseline). 그린 끝의 x 를 돌려준다."""
+    latin, kr = _font(size, weight)
+    runs: list[list] = []
+    for ch in text:
+        lat = _is_latin(ch)
+        if runs and runs[-1][0] == lat:
+            runs[-1][1] += ch
+        else:
+            runs.append([lat, ch])
+    for lat, run in runs:
+        f = latin if lat else kr
+        d.text((x, y), run, font=f, fill=fill, anchor="ls")
+        x += int(round(f.getlength(run)))
+    return x
 
 
 def draw_card(s: dict, path: Path) -> None:
-    # 맑은 고딕에는 진짜 마이너스(−)가 없어서 이미지에서는 하이픈(-)으로 그린다
-    fmt_pct = lambda r: globals()["fmt_pct"](r).replace("−", "-")  # noqa: E731
     img = Image.new("RGB", (CARD_W, CARD_H), BG)
     d = ImageDraw.Draw(img)
-    d.text((60, 40), "MDD 분석기", font=_font(34), fill=MUTED)
-    d.text((60, 120), "고점 대비", font=_font(40), fill=MUTED)
-    d.text((60, 175), fmt_pct(s["dd"]), font=_font(190), fill=DOWN)
-    d.text((60, 410), who(s, " "), font=_font(52), fill=FG)
+    draw_text(d, 60, 72, "MDD 분석기", 34, MUTED, 500)
+    draw_text(d, 60, 158, "고점 대비", 40, MUTED, 500)
+    draw_text(d, 60, 350, fmt_pct(s["dd"]), 190, DOWN)
+    draw_text(d, 60, 458, who(s, " "), 52, FG)
     line = (
-        f"고점 {fmt_money(s['peak'], s['currency'])}  ·  현재 {fmt_money(s['current'], s['currency'])}"
-        f"  ·  최대 낙폭 {fmt_pct(s['mdd'])}"
+        f"고점 {fmt_money(s['peak'], s['currency'])} · 현재 {fmt_money(s['current'], s['currency'])}"
+        f" · 최대 낙폭 {fmt_pct(s['mdd'])}"
     )
-    d.text((60, 490), line, font=_font(36), fill=FG)
-    d.text((60, 550), f"{s['asof']} 기준", font=_font(30), fill=MUTED)
+    draw_text(d, 60, 524, line, 36, FG, 500)
+    draw_text(d, 60, 578, f"{s['asof']} 기준", 30, MUTED, 500)
     path.parent.mkdir(parents=True, exist_ok=True)
     img.save(path, "PNG")
 
