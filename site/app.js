@@ -610,8 +610,10 @@
         ctx.stroke();
       }
 
-      // 기준선: 1px 점선, 이름은 오른쪽 끝 위에 (겹치면 뒤의 것은 생략 — 매수 기준가 카드에 모두 있다)
+      // 기준선: 1px 점선(--control), 이름은 오른쪽 끝에 한 번만.
+      // 가까워서 겹치면 선 위 → 선 아래 → 더 위 → 더 아래 순으로 비켜 놓고, 그래도 안 되면 생략(매수 기준가 카드에 모두 있다)
       const placed = [];
+      ctx.font = `400 12px ${c.font}`;
       for (const line of opts.lines) {
         const py = Math.round(y.getPixelForValue(line.value)) + 0.5;
         if (py < a.top || py > a.bottom) continue;
@@ -623,14 +625,25 @@
         ctx.lineTo(a.right, py);
         ctx.stroke();
         ctx.setLineDash([]);
+      }
+      for (const line of opts.lines) {
+        const py = Math.round(y.getPixelForValue(line.value)) + 0.5;
+        if (py < a.top || py > a.bottom) continue;
         ctx.font = `${line.bold ? 500 : 400} 12px ${c.font}`;
-        const box = labelBox(ctx, line.label, a.right - 2, py - 5, 'right');
-        if (box.top < a.top || placed.some((p) => overlaps(p, box))) continue;
+        let box = null;
+        let baseY = 0;
+        for (const dy of [-5, 13, -19, 27]) {
+          const b = labelBox(ctx, line.label, a.right - 2, py + dy, 'right');
+          if (b.top < a.top || b.bottom > a.bottom + 14 || placed.some((p) => overlaps(p, b))) continue;
+          box = b; baseY = py + dy;
+          break;
+        }
+        if (!box) continue;
         placed.push(box);
         ctx.fillStyle = c.surfaceAlpha;
         ctx.fillRect(box.left - 3, box.top - 1, box.right - box.left + 6, box.bottom - box.top + 2);
         ctx.fillStyle = line.bold ? c.text : c.faint;
-        ctx.fillText(line.label, box.left, py - 5);
+        ctx.fillText(line.label, box.left, baseY);
       }
 
       // 주석: 위쪽 줄에 이름, 점까지 1px 지시선 (현재, 최대 하락)
@@ -647,12 +660,14 @@
         notes.push(box);
         ctx.strokeStyle = c.text;
         ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
         ctx.beginPath();
         ctx.moveTo(Math.round(px) + 0.5, a.top - 6);
         ctx.lineTo(Math.round(px) + 0.5, py - 5);
         ctx.stroke();
+        ctx.setLineDash([]);
         ctx.beginPath();
-        ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+        ctx.arc(px, py, 4, 0, Math.PI * 2);
         ctx.fillStyle = c.text;
         ctx.fill();
         ctx.lineWidth = 2;
@@ -722,18 +737,18 @@
 
     // y 눈금: 둥근 간격 4~7개, 맨 아래 눈금은 가장 깊은 값(최대 하락·기준선)보다 아래
     const deepest = Math.min(s.mdd * 100, cmpData ? cmpData.cmp.summary.mdd * 100 : 0, ...thresholds.map((t) => t.level * 100), buy ? buy.level : 0);
-    const step = deepest < -60 ? 20 : deepest < -30 ? 10 : 5;
+    const step = deepest < -30 ? 20 : deepest < -15 ? 10 : 5;
     const ymin = Math.max(-100, Math.floor((deepest - step * 0.25) / step) * step);
 
     const lines = [];
     const priceAt = (level) => s.ath * (1 + level);
     if (priceMode) {
-      lines.push({ value: s.ath, label: `최고가 ${moneyInt(s.ath, cur)}`, color: c.muted });
-      if (buy) lines.push({ value: priceAt(buy.level / 100), label: `저점매수 ${moneyInt(priceAt(buy.level / 100), cur)}`, color: c.text, bold: true });
-      for (const t of thresholds) lines.push({ value: priceAt(t.level), label: `${t.name} ${moneyInt(priceAt(t.level), cur)}`, color: c.faint });
+      lines.push({ value: s.ath, label: `최고가 ${moneyInt(s.ath, cur)}`, color: c.control, faint: true });
+      if (buy) lines.push({ value: priceAt(buy.level / 100), label: `저점매수 ${moneyInt(priceAt(buy.level / 100), cur)}`, color: c.control, bold: true });
+      for (const t of thresholds) lines.push({ value: priceAt(t.level), label: `${t.name} ${moneyInt(priceAt(t.level), cur)}`, color: c.control, faint: true });
     } else {
-      if (buy) lines.push({ value: buy.level, label: `저점매수 ${pct(buy.level / 100, 0)}`, color: c.text, bold: true });
-      for (const t of thresholds) lines.push({ value: t.level * 100, label: `${t.name} ${pct(t.level, 0)}`, color: c.faint });
+      if (buy) lines.push({ value: buy.level, label: `저점매수 ${pct(buy.level / 100, 0)}`, color: c.control, bold: true });
+      for (const t of thresholds) lines.push({ value: t.level * 100, label: `${t.name} ${pct(t.level, 0)}`, color: c.control, faint: true });
     }
 
     // 주석: 현재 위치, 최대 하락 지점
@@ -763,7 +778,8 @@
           label: state.raw.label || state.raw.name,
           data: pts,
           borderColor: c.hue,
-          borderWidth: 1.5,
+          borderWidth: 2,
+          borderJoinStyle: 'round',
           backgroundColor: c.hueFill,
           fill: priceMode ? false : 'origin',
           pointRadius: 0,
@@ -777,7 +793,8 @@
           label: cmpData.name,
           data: cmpPts,
           borderColor: c.chart2,
-          borderWidth: 1.2,
+          borderWidth: 2,
+          borderJoinStyle: 'round',
           fill: false,
           pointRadius: 0,
           pointHitRadius: 0,
@@ -798,7 +815,8 @@
           legend: {
             display: !!cmpPts,
             position: 'bottom',
-            labels: { color: c.muted, boxWidth: 14, boxHeight: 2, usePointStyle: false },
+            align: 'start',
+            labels: { color: c.muted, boxWidth: 14, boxHeight: 2, padding: 16, font: { size: 12 }, usePointStyle: false },
           },
           decimation: { enabled: true, algorithm: 'min-max' },
           overlay: { lines, notes, colors: c },
@@ -847,7 +865,17 @@
             type: 'logarithmic',
             min: pmin / 1.08,
             max: s.ath * 1.08,
-            grid: { color: c.grid, drawTicks: false },
+            grid: {
+              // 로그 눈금은 촘촘하므로 이름이 붙는 1·2·5 계열 줄만 긋는다
+              color: (ctx) => {
+                const v = ctx.tick && ctx.tick.value;
+                if (!v) return 'transparent';
+                const lead = Number((v / 10 ** Math.floor(Math.log10(v))).toPrecision(3));
+                return lead === 1 || lead === 2 || lead === 5 ? c.grid : 'transparent';
+              },
+              lineWidth: 1,
+              drawTicks: false,
+            },
             border: { display: false },
             ticks: {
               color: c.faint,
@@ -862,8 +890,8 @@
             min: ymin,
             max: 0,
             grid: {
-              // 0%(최고가) 선이 기준선이라 한 단계 진하게
-              color: (ctx) => (ctx.tick && ctx.tick.value === 0 ? c.control : c.grid),
+              color: c.grid,
+              lineWidth: 1,
               drawTicks: false,
             },
             border: { display: false },
