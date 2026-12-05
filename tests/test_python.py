@@ -262,7 +262,7 @@ def test_build_writes_index_prices_and_fx(monkeypatch, tmp_path):
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / "stale.json").write_text("{}")
     result = build_data.build(
-        [{"code": "QQQ"}, {"code": "005930", "label": "삼성전자"}, {"code": "NOPE"}, {"code": "FLAKY"}],
+        [{"code": "QQQ"}, {"code": "005930", "label": "삼성전자", "levels": [10, -20, 30]}, {"code": "NOPE"}, {"code": "FLAKY"}],
         out_dir=tmp_path / "data",
         sleep=lambda s: None,
     )
@@ -275,6 +275,9 @@ def test_build_writes_index_prices_and_fx(monkeypatch, tmp_path):
     index = strict_json((tmp_path / "data" / "index.json").read_text(encoding="utf-8"))
     assert [t["label"] for t in index["tickers"]] == [None, "삼성전자"]
     assert index["tickers"][0]["name"] == "Invesco QQQ Trust"
+    assert index["tickers"][0]["levels"] is None
+    assert index["tickers"][1]["levels"] == [-10.0, -20.0, -30.0]  # 부호는 음수로 맞춘다
+    assert build_data.custom_levels([1, 2]) is None and build_data.custom_levels(["a", 1, 2]) is None
     # 종목 목록용 요약: 1.0 → 2.0(고점) → 1.5 이면 현재 -25%
     assert index["tickers"][0]["last_close"] == 1.5
     assert index["tickers"][0]["dd"] == -0.25

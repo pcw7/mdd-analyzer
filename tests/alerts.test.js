@@ -92,3 +92,12 @@ test('crossings: 기준선 바로 위에서 오르내릴 때는 다시 알리지
   assert.equal(alerts.crossings(-0.14, -0.151, levels, hover).length, 1); // 이전 배포 값 자체가 0.5%p 위
   assert.equal(alerts.crossings(-0.149, -0.152, levels, null).length, 1); // 최근 값이 없으면 전처럼
 });
+
+test('levelsFor: 종목별 기준(levels)이 있으면 그것을 쓰고, 모양이 틀리면 기본값', () => {
+  const dist = MDD.distribution([0, -0.2, -0.4]);
+  const custom = alerts.levelsFor('ETF', dist, [20, -35, 50]);
+  assert.deepEqual(custom.slice(0, 3).map((l) => [l.name, l.level]), [['기준1', -0.2], ['기준2', -0.35], ['기준3', -0.5]]);
+  assert.equal(custom[3].name, '저점매수');
+  assert.equal(alerts.levelsFor('ETF', dist, [1, 2])[0].level, -0.15);
+  assert.equal(alerts.levelsFor('ETF', dist, null)[1].level, -0.2);
+});

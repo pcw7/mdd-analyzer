@@ -270,6 +270,7 @@
       const hadPrev = !!state.raw;
       state.raw = raw;
       state.code = raw.code;
+      applyLevels(raw);
       state.fx = fx;
       state.viewsKey = '';
       if (!state.baseTouched) $('base').value = LOW_BASE_TYPES.has(raw.type) ? 80 : 90;
@@ -876,6 +877,34 @@
       }
     }
     if (limit != null && limit !== Math.round(price)) sub.append(` · 호가 ${money(limit, cur)}`);
+  }
+
+  /* ---------- 종목별 기준1·2·3 (내 기기에 저장, 없으면 tickers.json → 사이트 기본값) ---------- */
+
+  const DEFAULT_LEVELS = [-15, -20, -35];
+  const LEVELS_KEY = 'mdd.levels.';
+
+  function validLevels(v) {
+    return Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x)) ? v.map((x) => -Math.abs(x)) : null;
+  }
+
+  function levelsFor(raw) {
+    let saved = null;
+    try { saved = validLevels(JSON.parse(localStorage.getItem(LEVELS_KEY + raw.symbol) || 'null')); } catch { /* 없는 것으로 */ }
+    const entry = findEntry(raw.code);
+    return saved || validLevels(entry && entry.levels) || DEFAULT_LEVELS;
+  }
+
+  function applyLevels(raw) {
+    const ls = levelsFor(raw);
+    ['t1', 't2', 't3'].forEach((id, i) => { $(id).value = ls[i]; });
+  }
+
+  function saveLevels() {
+    const vals = ['t1', 't2', 't3'].map((id) => Number($(id).value));
+    try {
+      if (vals.every((v) => Number.isFinite(v))) localStorage.setItem(LEVELS_KEY + state.raw.symbol, JSON.stringify(vals));
+    } catch { /* 저장 못 해도 괜찮아요 */ }
   }
 
   /* ---------- 내 평단가 (내 기기에만 저장) ---------- */
@@ -2519,7 +2548,7 @@
       state.baseTouched = true;
       render();
     });
-    for (const id of ['t1', 't2', 't3']) $(id).addEventListener('input', render);
+    for (const id of ['t1', 't2', 't3']) $(id).addEventListener('input', () => { saveLevels(); render(); });
     for (const id of ['cost', 'qty']) $(id).addEventListener('input', () => { saveCost(); render(); });
     $('currency').addEventListener('click', (e) => {
       const b = e.target.closest('button');

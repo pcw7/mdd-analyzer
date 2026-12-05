@@ -29,6 +29,17 @@ OUT_DIR = ROOT / "site" / "data"
 RETRIES = 3  # 야후가 잠시 막으면(429) 몇 초 뒤 다시 시도한다: 5초 → 10초 → 20초
 
 
+def custom_levels(raw):
+    """tickers.json 의 levels(숫자 3개, %)를 음수 목록으로 정리한다. 모양이 틀리면 None."""
+    if not isinstance(raw, list) or len(raw) != 3:
+        return None
+    try:
+        vals = [-abs(float(v)) for v in raw]
+    except (TypeError, ValueError):
+        return None
+    return vals if all(-99 <= v < 0 for v in vals) else None
+
+
 def file_name(symbol: str) -> str:
     """야후 코드를 파일 이름으로 쓸 수 있게 바꾼다. 예: ^KS11 → idx-KS11, GC=F → GC_F
 
@@ -111,6 +122,8 @@ def _build_into(tickers: list[dict], out_dir: Path, sleep) -> dict:
             {
                 "code": code,
                 "label": item.get("label") or None,  # 없으면 화면에서 코드를 보여준다
+                # 종목별 기준1·2·3 기본값(%). 화면의 기본값과 알림이 같이 쓴다. 없거나 모양이 틀리면 None
+                "levels": custom_levels(item.get("levels")),
                 "symbol": symbol,
                 "name": p["name"],
                 "type": p["type"],

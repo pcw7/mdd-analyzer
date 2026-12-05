@@ -26,11 +26,13 @@ const DEFAULT_LEVELS = [
 ];
 const LOW_BASE_TYPES = new Set(['ETF', 'INDEX', 'MUTUALFUND']);
 
-// 종목의 알림 기준 목록: 기준1~3 + 저점매수 구간(회복률이 기준을 처음 넘는 구간)
-function levelsFor(type, distribution) {
+// 종목의 알림 기준 목록: 기준1~3 + 저점매수 구간(회복률이 기준을 처음 넘는 구간).
+// custom 은 tickers.json 의 종목별 기준(%, 숫자 3개)으로 index.json 을 거쳐 온다. 없으면 사이트 기본값
+function levelsFor(type, distribution, custom) {
   const base = LOW_BASE_TYPES.has(type) ? 0.8 : 0.9;
   const buy = MDD.buyLine(distribution, base);
-  const levels = DEFAULT_LEVELS.slice();
+  const ok = Array.isArray(custom) && custom.length === 3 && custom.every((v) => Number.isFinite(v));
+  const levels = ok ? custom.map((v, i) => ({ name: `기준${i + 1}`, level: -Math.abs(v) / 100 })) : DEFAULT_LEVELS.slice();
   if (buy) levels.push({ name: '저점매수', level: buy.level / 100 });
   return levels;
 }
@@ -83,7 +85,7 @@ function findAlerts(dataDir, prevIndex) {
     const p = JSON.parse(fs.readFileSync(path.join(dataDir, t.file), 'utf8'));
     const r = MDD.analyze(p.d, p.close);
     const s = r.summary;
-    for (const level of crossings(prev.dd, s.current_dd, levelsFor(p.type, r.distribution), r.series.dd.slice(0, -1))) {
+    for (const level of crossings(prev.dd, s.current_dd, levelsFor(p.type, r.distribution, t.levels), r.series.dd.slice(0, -1))) {
       items.push({
         code: t.code, label: t.label, cur: p.currency, level,
         price: s.ath * (1 + level.level), lastClose: s.last_close, dd: s.current_dd,
