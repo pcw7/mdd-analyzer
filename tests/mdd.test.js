@@ -481,3 +481,20 @@ test('calendarGrid: 연도 × 월의 최저 하락률과 거래일 수', () => {
   assert.equal(g.counts[0][0], 0);
   assert.deepEqual(MDD.calendarGrid([], []).years, []);
 });
+
+test('overlayPaths: 고점일을 0일로 맞춘 과거·현재 경로와 중앙값', () => {
+  const d0 = day('2024-01-01');
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => d0 + i);
+  const r = MDD.analyze(days, [100, 80, 90, 100, 100, 70, 80]);
+  const ov = MDD.overlayPaths(r.series, r.episodes, { minDepth: -0.1, maxDays: 10, step: 1 });
+  assert.equal(ov.count, 1);
+  assert.deepEqual(ov.past[0].pts.map((p) => p.x), [0, 1, 2, 3]);
+  assert.ok(close(ov.past[0].pts[1].y, -0.2));
+  assert.deepEqual(ov.current.pts.map((p) => [p.x, Number(p.y.toFixed(2))]), [[0, 0], [1, -0.3], [2, -0.2]]);
+  assert.equal(ov.median.length, 11);
+  assert.ok(close(ov.median[1].y, -0.2));
+  assert.ok(close(ov.median[2].y, -0.1));
+  assert.equal(ov.median[3].y, 0); // 회복 뒤는 0
+  const none = MDD.overlayPaths(r.series, [], {});
+  assert.deepEqual([none.count, none.current, none.median.length], [0, null, 0]);
+});

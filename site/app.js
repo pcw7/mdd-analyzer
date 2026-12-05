@@ -24,7 +24,7 @@
   const PREVIEW_ROWS = 5; // 표는 5행만 미리 보여 주고 "전체 보기"로 펼친다
 
   function loadChartMode() {
-    try { return localStorage.getItem('mdd.chartMode') === 'price' ? 'price' : 'dd'; } catch { return 'dd'; }
+    try { const m = localStorage.getItem('mdd.chartMode'); return m === 'price' || m === 'overlay' ? m : 'dd'; } catch { return 'dd'; }
   }
 
   const state = {
@@ -405,7 +405,7 @@
 
   function renderCompareNote(view) {
     const note = $('compare-note');
-    if (state.chartMode === 'price' && state.cmp) { note.textContent = '비교는 하락률 보기에서만 볼 수 있어요.'; return; }
+    if (state.chartMode !== 'dd' && state.cmp) { note.textContent = '비교는 하락률 보기에서만 볼 수 있어요.'; return; }
     const d = state.cmp && getCompareData(view);
     note.textContent = d
       ? `${d.name}와 함께 있는 기간(${fmtDay(d.lo)} ~ ${fmtDay(d.hi)})만 보고, 그 안에서 두 곡선의 고점을 다시 잡았어요.`
@@ -1064,6 +1064,7 @@
   const crosshairPlugin = {
     id: 'crosshair',
     afterEvent(ch, args, opts) {
+      if (opts.off) return;
       const e = args.event;
       const clear = () => {
         if (!ch.$cross) return;
@@ -1153,7 +1154,7 @@
   const overlayPlugin = {
     id: 'overlay',
     beforeDatasetsDraw(ch, _args, opts) {
-      if (!hiRange) return;
+      if (!hiRange || opts.off) return;
       const { ctx, chartArea: a, scales: { x } } = ch;
       const l = Math.max(a.left, x.getPixelForValue(hiRange.from * 864e5));
       const r = Math.min(a.right, x.getPixelForValue(hiRange.to * 864e5));
@@ -1389,7 +1390,7 @@
     const cv = $('chart');
     const box = $('chart-box');
     cv.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch' || e.button !== 0 || !chart) return;
+      if (e.pointerType === 'touch' || e.button !== 0 || !chart || state.chartMode === 'overlay') return;
       const a = chart.chartArea;
       const x = e.clientX - cv.getBoundingClientRect().left;
       if (!a || x < a.left || x > a.right) return;
@@ -1430,6 +1431,47 @@
   }
   const pulsePlugin = { id: 'pulse', afterLayout(ch) { placePulse(ch); } };
 
+  // 고점 기준 겹쳐 보기: 기본 설정(cfg)을 받아 데이터셋·축·플러그인만 갈아 끼운다. 과거는 회색, 중앙값은 점선, 현재는 청록.
+  // x 는 고점 이후 달력일. 창은 1년 또는 현재 하락 길이의 3배 중 긴 쪽(가장 긴 과거 하락장보다 길지 않게)
+  function applyOverlayCfg(cfg, view, c) {
+    const eps = view.episodes.filter((e) => e.depth <= EPISODE_MIN_DEPTH + 1e-12);
+    const cur = eps.length && !eps[eps.length - 1].recovered ? eps[eps.length - 1] : null;
+    const longest = Math.max(0, ...eps.map((e) => e.calendar_days));
+    const maxDays = Math.max(30, Math.min(longest || 365, Math.max(365, cur ? cur.calendar_days * 3 : 0)));
+    const ov = MDD.overlayPaths(view.series, view.episodes, { minDepth: EPISODE_MIN_DEPTH, maxDays });
+    const toPts = (pts) => pts.map((p) => ({ x: p.x, y: p.y * 100 }));
+    const base = { pointRadius: 0, pointHitRadius: 0, fill: false, parsing: false, tension: 0, spanGaps: false };
+    const ds = [];
+    if (ov.current) ds.push({ ...base, label: '현재', data: toPts(ov.current.pts), borderColor: c.hue, borderWidth: 2.5, order: 0 });
+    if (ov.median.length) ds.push({ ...base, label: '과거 중앙값', data: toPts(ov.median), borderColor: c.text, borderDash: [6, 4], borderWidth: 1.5, order: 1 });
+    const grey = hexToRgba(c.muted, 0.4);
+    for (const p of ov.past) ds.push({ ...base, label: fmtDay(p.peak_day), data: toPts(p.pts), borderColor: grey, borderWidth: 1, order: 2 });
+    let deepest = 0;
+    for (const d of ds) for (const p of d.data) if (p.y < deepest) deepest = p.y;
+    const step = deepest < -30 ? 20 : deepest < -15 ? 10 : 5;
+    const ymin = Math.max(-100, Math.floor((deepest - step * 0.25) / step) * step);
+    cfg.data.datasets = ds;
+    const o = cfg.options;
+    o.scales.x = { type: 'linear', min: 0, max: maxDays, grid: { display: false }, border: { display: false }, ticks: { color: c.faint, maxRotation: 0, maxTicksLimit: 8, callback: dayTick } };
+    o.scales.y.min = ymin;
+    o.scales.y.ticks.stepSize = step;
+    o.plugins.overlay = { lines: [], notes: [], colors: c, off: true };
+    o.plugins.crosshair = { ...o.plugins.crosshair, off: true };
+    o.plugins.glow = { color: '' };
+    o.plugins.legend = { display: false };
+    if (o.plugins.decimation) o.plugins.decimation.enabled = false;
+    const parts = [`고점 이후 ${span(maxDays)}까지`, `과거 ${ov.count}번(회색)`, '중앙값(점선)', ov.current ? '현재(청록)' : '지금은 고점이라 현재 선이 없어요'];
+    $('chart-sub').textContent = parts.join(' · ');
+  }
+
+  // 겹쳐 보기 x축 눈금: 고점 이후 일수를 읽기 좋은 단위로
+  function dayTick(v) {
+    if (v === 0) return '고점';
+    if (v < 90) return `${v}일`;
+    if (v < 730) return `${Math.round(v / 30.44)}개월`;
+    return `${Number((v / 365.25).toFixed(1))}년`;
+  }
+
   function renderChart(view, cur, thresholds, buy) {
     const cmpData = state.chartMode === 'dd' ? getCompareData(view) : null;
     const main = cmpData ? cmpData.main : view; // 비교 중에는 두 종목이 함께 있는 기간으로 다시 분석한 값
@@ -1449,10 +1491,14 @@
     if (notice) notice.remove();
     canvas.hidden = false;
     const priceMode = state.chartMode === 'price';
-    $('chart-title').textContent = priceMode ? '가격 (로그)' : '고점 대비 하락률';
+    const overlayMode = state.chartMode === 'overlay';
+    $('chart-title').textContent = priceMode ? '가격 (로그)' : overlayMode ? '고점 기준 겹쳐 보기' : '고점 대비 하락률';
+    $('chart-sub').classList.toggle('no-brush', overlayMode);
     canvas.setAttribute('aria-label', priceMode
       ? '종가를 로그 눈금으로 그린 가격 차트. 기준가는 점선으로 표시해요. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.'
-      : '고점 대비 하락률 추이 차트. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.');
+      : overlayMode
+        ? '과거 하락장들과 지금의 하락을 고점일을 0일로 맞춰 겹쳐 그린 차트. 수치는 하락장 기록 표에서 볼 수 있어요.'
+        : '고점 대비 하락률 추이 차트. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.');
     const sr = main.series;
     const n = sr.days.length;
     const pts = new Array(n);
@@ -1472,6 +1518,7 @@
     hiRange = null; tapped = null; linkKey = null;
     // 맥박: 보이는 범위의 끝이 실제 최신 날짜일 때만(주 종목만)
     pulseInfo = sr.days[n - 1] === state.raw.d[state.raw.d.length - 1] ? { x: pts[n - 1].x, y: pts[n - 1].y } : null;
+    if (overlayMode) pulseInfo = null;
 
     // y 눈금: 둥근 간격 4~7개, 맨 아래 눈금은 가장 깊은 값(최대 하락·기준선)보다 아래
     const deepest = Math.min(s.mdd * 100, cmpData ? cmpData.cmp.summary.mdd * 100 : 0, ...thresholds.map((t) => t.level * 100), buy ? buy.level : 0);
@@ -1660,13 +1707,14 @@
       },
       plugins: [overlayPlugin, crosshairPlugin, glowPlugin, pulsePlugin],
     };
+    if (overlayMode) applyOverlayCfg(cfg, view, c);
     // 인스턴스를 유지하고 data·options 만 바꿔 한 프레임도 비지 않게 갱신한다(없을 때만 새로 만든다)
     if (chart) {
       chart.$cross = null;
       chart.data = cfg.data;
       // 범위 전환 모핑: 이 호출에만 애니메이션을 켠다(옵션은 매번 새로 만들어지므로 다음 render 에는 남지 않는다).
       // 끝나면 고리를 다시 배치한다.
-      const morph = morphOk(chart, cfg);
+      const morph = morphOk(chart, cfg) && !overlayMode;
       if (morph) {
         const fin = () => { morphing = false; placePulse(chart); };
         cfg.options.animation = { duration: MORPH_MS, easing: 'easeOutQuart', onComplete: fin };
@@ -2428,7 +2476,7 @@
     $('chart-mode').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      state.chartMode = b.dataset.mode === 'price' ? 'price' : 'dd';
+      state.chartMode = b.dataset.mode === 'price' || b.dataset.mode === 'overlay' ? b.dataset.mode : 'dd';
       try { localStorage.setItem('mdd.chartMode', state.chartMode); } catch { /* 저장 못 해도 괜찮아요 */ }
       render();
     });

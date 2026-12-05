@@ -255,6 +255,44 @@
     return { count, last_day: last };
   }
 
+  // 고점 기준 겹쳐 보기: minDepth 이하로 빠진 하락장마다 "고점일 = 0일"로 맞춘 경로(x 달력일, y 하락률). maxDays 까지만 자른다.
+  // current 는 진행 중인 마지막 하락장(없으면 null), past 는 회복한 것들, median 은 past 의 step 일 간격 중앙값 경로
+  // (각 하락장은 회복이 끝난 뒤를 0 으로 본다)
+  function overlayPaths(series, episodes, opts) {
+    const { minDepth = -0.10, maxDays = 365, step = 7 } = opts || {};
+    const { days, dd } = series;
+    const paths = [];
+    for (const e of episodes || []) {
+      if (e.depth > minDepth + EPS) continue;
+      const i0 = lowerBound(days, e.peak_day);
+      const i1 = e.recovered ? lowerBound(days, e.recovery_day) : days.length - 1;
+      const pts = [];
+      for (let i = i0; i <= i1; i++) {
+        const x = days[i] - e.peak_day;
+        if (x > maxDays) break;
+        pts.push({ x, y: dd[i] });
+      }
+      paths.push({ peak_day: e.peak_day, depth: e.depth, recovered: e.recovered, total_days: e.calendar_days, pts });
+    }
+    const current = paths.length && !paths[paths.length - 1].recovered ? paths.pop() : null;
+    const past = paths.filter((p) => p.recovered);
+    const median = [];
+    if (past.length) {
+      const idx = past.map(() => 0);
+      const last = past.map(() => 0);
+      for (let x = 0; x <= maxDays; x += step) {
+        const vals = past.map((p, k) => {
+          if (x >= p.total_days) return 0;
+          while (idx[k] < p.pts.length && p.pts[idx[k]].x <= x) { last[k] = p.pts[idx[k]].y; idx[k]++; }
+          return last[k];
+        }).sort((a, b) => a - b);
+        const mid = vals.length >> 1;
+        median.push({ x, y: vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2 });
+      }
+    }
+    return { past, current, median, count: past.length };
+  }
+
   // 하락 달력: 연도 × 월 격자. rows[r][m] 은 그 달의 최저 하락률(거래일이 없으면 null), counts[r][m] 은 거래일 수. years 는 오름차순
   function calendarGrid(days, dd) {
     const byYear = new Map();
@@ -462,6 +500,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly, cleanSeries,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge, calendarGrid,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge, calendarGrid, overlayPaths,
   };
 });

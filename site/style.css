@@ -344,6 +344,7 @@ body.vt #result { transition: none; }
 .brush { position: absolute; z-index: 0; pointer-events: none; background: color-mix(in srgb, var(--accent-color) 10%, transparent); border-left: 1px solid var(--accent-color); border-right: 1px solid var(--accent-color); box-sizing: border-box; }
 .brush[hidden] { display: none; }
 @media (hover: hover) { #chart-sub:not(.live)::after { content: " · 드래그해서 구간 확대 · 더블클릭으로 전체"; opacity: .55; } }
+#chart-sub.no-brush::after { content: none; }
 .pulse { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; pointer-events: none; z-index: 1; }
 .pulse[hidden] { display: none; }
 .pulse::before, .spark-dot::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--accent-color); box-sizing: border-box; opacity: 0; }
