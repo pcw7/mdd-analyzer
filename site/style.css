@@ -509,7 +509,7 @@ tr.buy .meter > span { background: var(--ink); }
   .hero { grid-template-columns: minmax(0, 1fr) auto; }
   .hero-spark { grid-column: 1 / -1; }
   .span-8, .span-4, .span-7, .span-6, .span-5 { grid-column: 1 / -1; }
-  .chart-box { flex: none; height: 320px; }
+  .chart-box { flex: none; height: clamp(300px, 42vh, 420px); } /* 화면 높이에 비례, 최소 300px */
   .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
   .level + .level { border-top: 0; }
   .level:nth-child(n + 3) { border-top: 1px solid var(--rule); }
@@ -571,7 +571,7 @@ tr.buy .meter > span { background: var(--ink); }
   .kpi-value { font-size: 24px; line-height: 30px; }
 
   .panel { padding: 16px; }
-  .chart-box { height: 220px; min-height: 0; }
+  .chart-box { height: clamp(220px, 40vh, 360px); min-height: 0; } /* 화면 높이에 비례, 최소 220px */
   .levels { grid-template-columns: minmax(0, 1fr); }
   .level:nth-child(n + 2) { border-top: 1px solid var(--rule); }
   .level:first-child { padding-top: 2px; }
@@ -707,4 +707,12 @@ body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padd
   .panel, .kpi { transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease); }
   .panel:hover:not(:focus-within) { transform: translateY(-2px); box-shadow: var(--edge), var(--shadow-near), var(--shadow-far-hover); }
   .kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow-far-hover); }
+}
+
+/* ---------- 노치·홈 인디케이터(viewport-fit=cover): 가장자리 안전 영역만큼 안쪽으로 ---------- */
+@media (max-width: 860px) {
+  .phonebar { padding-top: env(safe-area-inset-top); height: calc(52px + env(safe-area-inset-top)); }
+  .canvas { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  .sidebar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .tabbar { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 }

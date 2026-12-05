@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>MDD 분석기</title>
   <meta name="description" content="고점 대비 하락률(MDD)과 하락률 분포로 지금 위치와 저점매수 구간을 확인하는 개인 참고용 도구">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -178,7 +178,7 @@
               </div>
             </div>
             <div class="panel-foot">
-              <label for="base">저점매수 기준 회복률 <input id="base" type="number" min="1" max="100" step="1" value="80">%</label>
+              <label for="base">저점매수 기준 회복률 <input id="base" type="number" min="1" max="100" step="1" value="80" inputmode="numeric">%</label>
               <p class="hint" id="base-hint"></p>
               <div class="cost-box">
                 <label for="cost">내 평단가 <input id="cost" type="number" min="0" step="any" inputmode="decimal" placeholder="없음"><span class="unit" id="cost-cur"></span></label>
@@ -197,10 +197,10 @@
             </header>
             <div class="ladder-inputs">
               <label class="field">투자금 <input id="ladder-budget" type="number" min="1" step="any" inputmode="decimal"><span class="unit" id="ladder-cur"></span></label>
-              <label class="field"><span id="ladder-l0">기준1</span> <input id="ladder-s0" type="number" min="0" max="100" step="1" value="25"><span class="unit">%</span></label>
-              <label class="field"><span id="ladder-l1">기준2</span> <input id="ladder-s1" type="number" min="0" max="100" step="1" value="25"><span class="unit">%</span></label>
-              <label class="field"><span id="ladder-l2">기준3</span> <input id="ladder-s2" type="number" min="0" max="100" step="1" value="25"><span class="unit">%</span></label>
-              <label class="field"><span id="ladder-l3">저점매수</span> <input id="ladder-s3" type="number" min="0" max="100" step="1" value="25"><span class="unit">%</span></label>
+              <label class="field"><span id="ladder-l0">기준1</span> <input id="ladder-s0" type="number" min="0" max="100" step="1" value="25" inputmode="numeric"><span class="unit">%</span></label>
+              <label class="field"><span id="ladder-l1">기준2</span> <input id="ladder-s1" type="number" min="0" max="100" step="1" value="25" inputmode="numeric"><span class="unit">%</span></label>
+              <label class="field"><span id="ladder-l2">기준3</span> <input id="ladder-s2" type="number" min="0" max="100" step="1" value="25" inputmode="numeric"><span class="unit">%</span></label>
+              <label class="field"><span id="ladder-l3">저점매수</span> <input id="ladder-s3" type="number" min="0" max="100" step="1" value="25" inputmode="numeric"><span class="unit">%</span></label>
             </div>
             <p class="panel-note ladder-msg" id="ladder-msg"></p>
             <div class="mini-stats" id="ladder-stats" hidden></div>
