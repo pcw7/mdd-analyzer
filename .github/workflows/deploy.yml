@@ -43,6 +43,18 @@ jobs:
       - name: 가격 데이터 만들기
         run: python scripts/build_data.py
 
+      - name: 매수 기준 진입 알림 (텔레그램)
+        # 이전 배포의 index.json과 비교해 기준1~3·저점매수 구간 아래로 '새로' 내려온 종목만 알린다.
+        # TELEGRAM_BOT_TOKEN·TELEGRAM_CHAT_ID 시크릿이 없으면 보내지 않고 로그에만 남긴다. (README 참고)
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          owner="${GITHUB_REPOSITORY%/*}"; repo="${GITHUB_REPOSITORY#*/}"
+          site="https://$owner.github.io/$repo/"
+          node scripts/alerts.js --prev "${site}data/index.json" --site "$site"
+
       - name: 예약 실행 유지
         # 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 멈춘다.
         # 워크플로를 다시 켜 주면 그 60일이 처음부터 다시 시작된다.

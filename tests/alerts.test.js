@@ -1,0 +1,60 @@
+// 실행: node --test "tests/*.test.js"
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+
+const alerts = require(path.join(__dirname, '..', 'scripts', 'alerts.js'));
+const MDD = require(path.join(__dirname, '..', 'site', 'mdd.js'));
+
+test('crossings: 기준 위에서 아래로 내려온 것만 고른다', () => {
+  const levels = alerts.DEFAULT_LEVELS;
+  assert.deepEqual(alerts.crossings(-0.12, -0.21, levels).map((l) => l.name), ['기준1', '기준2']);
+  assert.deepEqual(alerts.crossings(-0.21, -0.25, levels), []); // 이미 아래였으면 다시 알리지 않는다
+  assert.deepEqual(alerts.crossings(-0.25, -0.12, levels), []); // 올라온 건 알리지 않는다
+  assert.deepEqual(alerts.crossings(null, -0.5, levels), []); // 이전 값이 없으면 알리지 않는다
+  assert.deepEqual(alerts.crossings(-0.1, -0.15, levels).map((l) => l.name), ['기준1']); // 딱 기준도 진입
+});
+
+test('levelsFor: 기준1~3에 저점매수 구간을 더하고, ETF는 회복률 80%를 쓴다', () => {
+  // 하락률이 0, -0.2, -0.4 인 날이 각각 1/3: -5%~-20% 행의 회복률은 1/3, -25%~-40% 행은 2/3, 그 아래는 1
+  const dd = [0, -0.2, -0.4];
+  const dist = MDD.distribution(dd);
+  const etf = alerts.levelsFor('ETF', dist);
+  assert.equal(etf.length, 4);
+  assert.equal(etf[3].name, '저점매수');
+  assert.equal(etf[3].level, -0.4); // 회복률이 80%를 처음 넘는 구간(100%)은 -40%
+  const stock = alerts.levelsFor('EQUITY', dist);
+  assert.equal(stock[3].level, -0.4);
+});
+
+test('formatMessage: 한글 문장과 사이트 링크', () => {
+  const text = alerts.formatMessage([
+    { code: 'QQQ', label: null, cur: 'USD', level: { name: '기준2', level: -0.2 }, price: 607.73, lastClose: 600.1, dd: -0.21 },
+  ], { date: '12.05', site: 'https://example.test/' });
+  assert.match(text, /^📉 MDD 분석기 알림 \(12\.05\)/);
+  assert.match(text, /QQQ가 기준2\(−20%\) 아래로 내려왔어요/);
+  assert.match(text, /607\.73/);
+  assert.match(text, /−21\.0%/);
+  assert.match(text, /https:\/\/example\.test\/\?code=QQQ$/);
+  assert.equal(alerts.formatMessage([]), '');
+});
+
+test('findAlerts: 새 데이터와 이전 index.json을 비교한다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdd-alerts-'));
+  const d = [1, 2, 3, 4];
+  // 고점 100 → 지금 78 (-22%): 이전 배포에서는 -12% 였다 → 기준1·기준2 진입
+  fs.writeFileSync(path.join(dir, 'QQQ.json'), JSON.stringify({ name: 'QQQ', type: 'ETF', currency: 'USD', d, close: [100, 90, 95, 78] }));
+  fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify({
+    generated_at: '2026-12-05T02:00:00+00:00',
+    tickers: [{ code: 'QQQ', label: null, file: 'QQQ.json', dd: -0.22 }, { code: 'NEW', label: null, file: 'NEW.json', dd: -0.5 }],
+  }));
+  const prev = { tickers: [{ code: 'QQQ', dd: -0.12 }] }; // NEW는 이전에 없던 종목 → 건너뛴다
+  const { items, generatedAt } = alerts.findAlerts(dir, prev);
+  assert.equal(generatedAt, '2026-12-05T02:00:00+00:00');
+  assert.deepEqual(items.map((i) => i.level.name), ['기준1', '기준2']);
+  assert.ok(Math.abs(items[0].dd - -0.22) < 1e-9);
+  assert.ok(Math.abs(items[1].price - 80) < 1e-9); // 100 × (1 − 0.2)
+  fs.rmSync(dir, { recursive: true, force: true });
+});

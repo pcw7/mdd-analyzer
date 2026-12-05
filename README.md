@@ -32,6 +32,19 @@ GitHub Pages에 올려서 브라우저로 볼 수 있고, 내 PC에서 실행하
 그래도 Actions 탭에서 멈춰 있으면 직접 다시 켜 주세요.
 종목을 하나라도 못 받으면 배포를 멈추고 이전 사이트를 그대로 둬요. GitHub에서 실패 메일이 오면 Actions 로그에서 어떤 종목인지 확인해 주세요.
 
+## 텔레그램 알림 받기
+
+종목이 기준1~3이나 저점매수 구간 아래로 **새로** 내려온 날, 배포가 끝날 때 텔레그램으로 알려 줘요.
+이전 배포와 비교하므로 이미 아래에 있던 종목은 다시 알리지 않아요.
+
+1. 텔레그램에서 [@BotFather](https://t.me/BotFather)에게 `/newbot`을 보내 봇을 만들고 토큰을 받아요.
+2. 봇에게 아무 메시지나 보낸 뒤 `https://api.telegram.org/bot<토큰>/getUpdates`를 열면 `chat.id`가 보여요.
+   지인과 같이 받으려면 그룹을 만들어 봇을 넣고 그 그룹의 `chat.id`(음수)를 써요.
+3. 저장소의 **Settings → Secrets and variables → Actions**에 `TELEGRAM_BOT_TOKEN`과 `TELEGRAM_CHAT_ID`를 넣어요.
+
+시크릿이 없으면 보내지 않고 Actions 로그에 "보냈을 내용"만 남겨요. 기준은 사이트 기본값(−15 · −20 · −35%, 저점매수 구간)이에요.
+직접 돌려 보려면: `node scripts/alerts.js --prev https://pcw7.github.io/mdd-analyzer/data/index.json`
+
 ## 종목 바꾸기
 
 `tickers.json`을 고쳐서 push하면 돼요. `label`은 화면에 보일 이름이에요(생략 가능).

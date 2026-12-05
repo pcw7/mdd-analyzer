@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+/*
+ * 매수 기준 진입 알림.
+ *
+ * 배포 때 만든 site/data와 이전 배포의 index.json을 비교해, 종목이 기준1~3이나 저점매수 구간 아래로
+ * '새로' 내려온 경우만 골라 텔레그램으로 보낸다. 계산은 사이트와 같은 mdd.js를 쓴다.
+ *
+ *   node scripts/alerts.js --prev <이전 index.json 경로 또는 URL> [--data site/data] [--site <사이트 주소>]
+ *
+ * 환경변수 TELEGRAM_BOT_TOKEN · TELEGRAM_CHAT_ID 가 둘 다 있을 때만 실제로 보내고, 없으면 메시지를 출력만 한다.
+ * 이전 index.json을 못 읽으면(첫 배포 등) 비교할 기준이 없으므로 아무것도 보내지 않는다.
+ */
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const MDD = require(path.join(__dirname, '..', 'site', 'mdd.js'));
+const FMT = require(path.join(__dirname, '..', 'site', 'format.js'));
+
+// 사이트의 기본값과 같게 둔다 (index.html의 기준1~3, app.js의 회복률 기준)
+const DEFAULT_LEVELS = [
+  { name: '기준1', level: -0.15 },
+  { name: '기준2', level: -0.20 },
+  { name: '기준3', level: -0.35 },
+];
+const LOW_BASE_TYPES = new Set(['ETF', 'INDEX', 'MUTUALFUND']);
+
+// 종목의 알림 기준 목록: 기준1~3 + 저점매수 구간(회복률이 기준을 처음 넘는 구간)
+function levelsFor(type, distribution) {
+  const base = LOW_BASE_TYPES.has(type) ? 0.8 : 0.9;
+  const buy = MDD.buyLine(distribution, base);
+  const levels = DEFAULT_LEVELS.slice();
+  if (buy) levels.push({ name: '저점매수', level: buy.level / 100 });
+  return levels;
+}
+
+// 이전 하락률(prevDd)에서는 기준 위에 있었는데 지금(curDd)은 기준 아래로 내려온 것만 고른다
+function crossings(prevDd, curDd, levels) {
+  if (prevDd == null || curDd == null || !Number.isFinite(prevDd) || !Number.isFinite(curDd)) return [];
+  return levels.filter((l) => prevDd > l.level + MDD.EPS && curDd <= l.level + MDD.EPS);
+}
+
+// 보낼 글. items: [{ label, code, cur, level: {name, level}, price, lastClose, dd }]
+function formatMessage(items, { date, site } = {}) {
+  if (!items.length) return '';
+  const lines = [`📉 MDD 분석기 알림${date ? ` (${date})` : ''}`];
+  for (const it of items) {
+    const who = it.label && it.label !== it.code ? `${it.label}(${it.code})` : it.code;
+    lines.push(
+      `• ${who}가 ${it.level.name}(${FMT.pct(it.level.level, 0)}) 아래로 내려왔어요. `
+      + `기준가 ${FMT.money(it.price, it.cur)} · 현재 ${FMT.money(it.lastClose, it.cur)} (${FMT.pct(it.dd)})`,
+    );
+  }
+  if (site) lines.push(`${site}?code=${encodeURIComponent(items[0].code)}`);
+  return lines.join('\n');
+}
+
+// 새 데이터와 이전 index.json을 비교해 알림 항목을 만든다
+function findAlerts(dataDir, prevIndex) {
+  const index = JSON.parse(fs.readFileSync(path.join(dataDir, 'index.json'), 'utf8'));
+  const prevByCode = new Map((prevIndex?.tickers || []).map((t) => [t.code, t]));
+  const items = [];
+  for (const t of index.tickers) {
+    const prev = prevByCode.get(t.code);
+    if (!prev) continue;
+    const p = JSON.parse(fs.readFileSync(path.join(dataDir, t.file), 'utf8'));
+    const r = MDD.analyze(p.d, p.close);
+    const s = r.summary;
+    for (const level of crossings(prev.dd, s.current_dd, levelsFor(p.type, r.distribution))) {
+      items.push({
+        code: t.code, label: t.label, cur: p.currency, level,
+        price: s.ath * (1 + level.level), lastClose: s.last_close, dd: s.current_dd,
+      });
+    }
+  }
+  return { items, generatedAt: index.generated_at };
+}
+
+async function readPrev(src) {
+  try {
+    if (/^https?:\/\//.test(src)) {
+      const res = await fetch(src, { headers: { 'cache-control': 'no-cache' } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    }
+    return JSON.parse(fs.readFileSync(src, 'utf8'));
+  } catch (err) {
+    console.log(`이전 index.json을 읽지 못해 알림을 건너뜁니다: ${err.message}`);
+    return null;
+  }
+}
+
+async function sendTelegram(text) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chat = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chat) {
+    console.log('(TELEGRAM_BOT_TOKEN·TELEGRAM_CHAT_ID가 없어 보내지 않았어요)');
+    return false;
+  }
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }),
+  });
+  if (!res.ok) throw new Error(`텔레그램 전송 실패: HTTP ${res.status} ${await res.text()}`);
+  return true;
+}
+
+function arg(name, fallback) {
+  const i = process.argv.indexOf(name);
+  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+}
+
+async function main() {
+  const dataDir = arg('--data', path.join(__dirname, '..', 'site', 'data'));
+  const prevSrc = arg('--prev', null);
+  const site = arg('--site', '');
+  if (!prevSrc) {
+    console.log('--prev <이전 index.json 경로 또는 URL> 이 필요해요.');
+    return 2;
+  }
+  const prev = await readPrev(prevSrc);
+  if (!prev) return 0;
+  const { items, generatedAt } = findAlerts(dataDir, prev);
+  if (!items.length) {
+    console.log('새로 기준 아래로 내려온 종목이 없어요.');
+    return 0;
+  }
+  const date = generatedAt ? generatedAt.slice(5, 10).replace('-', '.') : '';
+  const text = formatMessage(items, { date, site });
+  console.log(text);
+  await sendTelegram(text);
+  return 0;
+}
+
+if (require.main === module) {
+  main().then((code) => process.exit(code), (err) => { console.error(err); process.exit(1); });
+}
+
+module.exports = { DEFAULT_LEVELS, levelsFor, crossings, formatMessage, findAlerts };
