@@ -153,6 +153,16 @@ button, input { font: inherit; color: inherit; }
 .watch .watch-dd { min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; color: var(--faint); }
 .watch[aria-current="page"] .watch-dd { color: var(--text); }
 .watch .watch-spark { display: block; width: 56px; height: 16px; overflow: visible; }
+/* 즐겨찾기·순서 편집: 고정한 종목은 ★ 로, 편집 중에는 스파크·숫자 대신 버튼 3개 */
+.watch-edit { margin-left: 6px; padding: 0 6px; height: 18px; border: 1px solid var(--control); border-radius: 9px; background: transparent; color: var(--faint); font: inherit; font-size: 11px; line-height: 16px; cursor: pointer; vertical-align: 1px; }
+.watch-edit:hover, .watch-edit[aria-pressed="true"] { color: var(--text); border-color: var(--text); }
+.watch--pinned .watch-name::before { content: "★ "; color: var(--faint); font-size: 10px; }
+.watch-tools { display: inline-flex; gap: 2px; justify-content: flex-end; grid-column: 2 / 4; }
+.watch-btn { width: 26px; height: 26px; border: 1px solid var(--control); border-radius: 6px; background: var(--surface); color: var(--muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.watch-btn:hover { color: var(--text); }
+.watch-btn[aria-pressed="true"] { color: var(--text); border-color: var(--text); }
+.watch-btn:disabled { opacity: .35; cursor: default; }
+.watchlist.editing .watch { cursor: default; }
 .watch .watch-spark path { stroke: var(--control); stroke-width: 1; stroke-linejoin: round; }
 /* 첫 목록 그리기에서만(.watch--in): 행 순서(--i)대로 40ms 간격, 200ms 페이드 + 살짝 그려짐 */
 @keyframes spark-in { from { opacity: 0; stroke-dashoffset: 1; } to { opacity: 1; stroke-dashoffset: 0; } }

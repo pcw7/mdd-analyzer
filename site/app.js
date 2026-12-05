@@ -191,7 +191,7 @@
   }
 
   function entries() {
-    if (MODE === 'static') return (state.catalog && state.catalog.tickers) || [];
+    if (MODE === 'static') return sortByPins((state.catalog && state.catalog.tickers) || []);
     const seen = new Set(API_EXAMPLES.map((e) => norm(e.code)));
     return [...API_EXAMPLES, ...state.extra.filter((e) => !seen.has(norm(e.code)))];
   }
@@ -877,6 +877,60 @@
       }
     }
     if (limit != null && limit !== Math.round(price)) sub.append(` · 호가 ${money(limit, cur)}`);
+  }
+
+  /* ---------- 즐겨찾기와 순서 (내 기기에 저장) ---------- */
+
+  const WATCH_KEY = 'mdd.watch';
+  const watchPrefs = { pinned: [] };
+
+  function loadWatchPrefs() {
+    state.watchEdit = false;
+    try {
+      const v = JSON.parse(localStorage.getItem(WATCH_KEY) || 'null');
+      if (v && Array.isArray(v.pinned)) watchPrefs.pinned = v.pinned.filter((c) => typeof c === 'string');
+    } catch { /* 기본값 */ }
+  }
+
+  function saveWatchPrefs() {
+    try { localStorage.setItem(WATCH_KEY, JSON.stringify(watchPrefs)); } catch { /* 저장 못 해도 괜찮아요 */ }
+  }
+
+  // 고정한 종목을 저장한 순서대로 앞에, 나머지는 목록 순서 그대로
+  function sortByPins(list) {
+    if (!watchPrefs.pinned.length) return list;
+    const byCode = new Map(list.map((e) => [e.code, e]));
+    const head = watchPrefs.pinned.map((c) => byCode.get(c)).filter(Boolean);
+    const set = new Set(head.map((e) => e.code));
+    return [...head, ...list.filter((e) => !set.has(e.code))];
+  }
+
+  function togglePin(code) {
+    const i = watchPrefs.pinned.indexOf(code);
+    if (i >= 0) watchPrefs.pinned.splice(i, 1);
+    else watchPrefs.pinned.push(code);
+    saveWatchPrefs();
+  }
+
+  function movePin(code, dir) {
+    const p = watchPrefs.pinned;
+    const i = p.indexOf(code);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= p.length) return;
+    [p[i], p[j]] = [p[j], p[i]];
+    saveWatchPrefs();
+  }
+
+  function setupWatchEdit() {
+    loadWatchPrefs();
+    const btn = $('watch-edit');
+    btn.addEventListener('click', () => {
+      state.watchEdit = !state.watchEdit;
+      btn.setAttribute('aria-pressed', String(state.watchEdit));
+      btn.textContent = state.watchEdit ? '완료' : '편집';
+      $('watchlist').classList.toggle('editing', state.watchEdit);
+      renderWatchlist();
+    });
   }
 
   /* ---------- 종목별 기준1·2·3 (내 기기에 저장, 없으면 tickers.json → 사이트 기본값) ---------- */
@@ -2300,10 +2354,19 @@
     const intro = watchIntro && !RM.matches && list.length > 0;
     if (list.length > 0) watchIntro = false;
     $('watchlist').replaceChildren(...list.map((e, i) => {
-      const a = el('a', { class: 'watch', href: `?q=${encodeURIComponent(e.code)}`, 'data-code': e.code, title: e.name || null },
-        el('span', { class: 'watch-name', text: e.label || e.code }),
-        miniSpark(e.spark),
-        el('span', { class: 'watch-dd', text: ddFor(e) }));
+      const pinned = watchPrefs.pinned.includes(e.code);
+      const a = el('a', { class: `watch${pinned ? ' watch--pinned' : ''}`, href: `?q=${encodeURIComponent(e.code)}`, 'data-code': e.code, title: e.name || null },
+        el('span', { class: 'watch-name', text: e.label || e.code }));
+      if (state.watchEdit) {
+        // 편집 중: 고정 토글과 위·아래 (위·아래는 고정한 종목끼리만)
+        const idx = watchPrefs.pinned.indexOf(e.code);
+        a.append(el('span', { class: 'watch-tools' },
+          el('button', { type: 'button', class: 'watch-btn', 'data-act': 'pin', 'aria-pressed': String(pinned), 'aria-label': pinned ? '고정 풀기' : '위에 고정', text: pinned ? '★' : '☆' }),
+          el('button', { type: 'button', class: 'watch-btn', 'data-act': 'up', 'aria-label': '위로', text: '▲', disabled: !pinned || idx <= 0 ? '' : null }),
+          el('button', { type: 'button', class: 'watch-btn', 'data-act': 'down', 'aria-label': '아래로', text: '▼', disabled: !pinned || idx >= watchPrefs.pinned.length - 1 ? '' : null })));
+      } else {
+        a.append(miniSpark(e.spark), el('span', { class: 'watch-dd', text: ddFor(e) }));
+      }
       if (intro && i < 40) { a.classList.add('watch--in'); a.style.setProperty('--i', i); }
       return a;
     }));
@@ -2482,9 +2545,19 @@
     initLinks();
     initTheme();
     $('watchlist').addEventListener('click', (e) => {
+      const btn = e.target.closest('.watch-btn');
+      if (btn) {
+        e.preventDefault();
+        const code = btn.closest('.watch').dataset.code;
+        if (btn.dataset.act === 'pin') togglePin(code);
+        else movePin(code, btn.dataset.act === 'up' ? -1 : 1);
+        renderWatchlist();
+        return;
+      }
       const a = e.target.closest('.watch');
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
+      if (state.watchEdit) return;
       $('q').value = '';
       filterWatchlist();
       openSheet(false);
@@ -2540,6 +2613,7 @@
     setupBrush();
     setupCalendar();
     setupEpisodeRows();
+    setupWatchEdit();
     $('adjusted').addEventListener('change', () => {
       updateUrl();
       render();
