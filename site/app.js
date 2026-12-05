@@ -1377,11 +1377,13 @@
       setTimeout(() => { brush.moved = false; }, 0);
       $('chart-sub').textContent = brush.sub;
     }
-    if (apply && r && r.d1 - r.d0 >= 7 && r.n >= 5) {
-      $('start').value = MDD.dayToISO(r.d0);
-      $('end').value = MDD.dayToISO(r.d1);
-      $('end').dispatchEvent(new Event('change'));
-    }
+    if (apply && r && r.d1 - r.d0 >= 7 && r.n >= 5) applyRange(r.d0, r.d1);
+  }
+  // 날짜 범위(일 번호)를 시작·끝 필터에 넣고 다시 계산한다 — 브러시·하락 달력·하락장 행이 같이 쓴다
+  function applyRange(d0, d1) {
+    $('start').value = MDD.dayToISO(d0);
+    $('end').value = MDD.dayToISO(d1);
+    $('end').dispatchEvent(new Event('change'));
   }
   function setupBrush() {
     const cv = $('chart');
@@ -1906,6 +1908,18 @@
     return { y: grid.years[r], m, v: grid.rows[r][m], n: grid.counts[r][m] };
   }
 
+  // 하락장 기록의 행을 누르면(Enter·Space 도) 그 고점~회복 구간으로 기간을 좁힌다
+  function setupEpisodeRows() {
+    const rowOf = (e) => (e.target.closest ? e.target.closest('#episodes tbody tr[data-from]') : null);
+    const go = (tr) => applyRange(+tr.dataset.from, +tr.dataset.to);
+    $('episodes').addEventListener('click', (e) => { const tr = rowOf(e); if (tr) go(tr); });
+    $('episodes').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tr = rowOf(e);
+      if (tr) { e.preventDefault(); go(tr); }
+    });
+  }
+
   function setupCalendar() {
     const det = $('calendar');
     const cv = $('calendar-canvas');
@@ -1925,9 +1939,7 @@
     cv.addEventListener('click', (e) => {
       const c = calendarCell(e);
       if (!c || c.n < 5) return;
-      $('start').value = MDD.dayToISO(Date.UTC(c.y, c.m, 1) / 864e5);
-      $('end').value = MDD.dayToISO(Date.UTC(c.y, c.m + 1, 0) / 864e5);
-      $('end').dispatchEvent(new Event('change'));
+      applyRange(Date.UTC(c.y, c.m, 1) / 864e5, Date.UTC(c.y, c.m + 1, 0) / 864e5);
     });
     let timer = null;
     window.addEventListener('resize', () => {
@@ -2086,7 +2098,7 @@
       el('th', { text: '회복 기간' })));
 
     const body = el('tbody', {}, list.length
-      ? list.map((e) => el('tr', { ...rangeAttrs(view, e.peak_day), class: e.recovered ? null : 'current', title: e.recovered ? `${fmtDay(e.recovery_day)} 회복 · 전체 ${span(e.calendar_days)}` : '아직 회복 중' },
+      ? list.map((e) => el('tr', { ...rangeAttrs(view, e.peak_day), class: e.recovered ? null : 'current', tabindex: '0', title: `${e.recovered ? `${fmtDay(e.recovery_day)} 회복 · 전체 ${span(e.calendar_days)}` : '아직 회복 중'} · 누르면 이 구간만 봐요` },
         el('td', { text: `${fmtDay(e.peak_day)} → ${fmtDay(e.trough_day)}` }),
         el('td', {}, Math.abs(e.depth - mdd) < 1e-12 ? el('strong', { text: pct(e.depth) }) : pct(e.depth)),
         el('td', { text: span(e.trough_day - e.peak_day) }),
@@ -2397,6 +2409,7 @@
     }
     setupBrush();
     setupCalendar();
+    setupEpisodeRows();
     $('adjusted').addEventListener('change', () => {
       updateUrl();
       render();

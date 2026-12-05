@@ -415,6 +415,7 @@ body.vt #result { transition: none; }
 .table td.gain { color: var(--positive); }
 .table td.loss { color: var(--negative); }
 .table td { transition: background-color var(--t-fast) var(--ease); }
+#episodes tbody tr[data-from] { cursor: pointer; }
 .table tbody tr:not(.current):not(.linked):not(.empty-row):not(.sim-detail):hover td { background-color: var(--raised); }
 .table tr.current td, .table tr.current + .sim-detail td { background-color: var(--active); }
 .table tr.linked td, .table tr.linked + .sim-detail td { background-color: var(--raised); }
