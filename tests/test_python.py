@@ -284,3 +284,79 @@ def test_with_retry_backs_off_and_gives_up(monkeypatch):
     with pytest.raises(data.NotFound):
         build_data.with_retry(gone, "X", sleep=waits.append)
     assert waits == [5, 10, 20]  # 없는 종목은 재시도하지 않는다
+
+
+# ---------- 미완성 당일 봉 ----------
+
+
+def _bars(*dates):
+    idx = pd.to_datetime(list(dates))
+    return pd.DataFrame({"Close": [1.0] * len(idx), "Adj Close": [1.0] * len(idx)}, index=idx)
+
+
+def _session(start, end, tz):
+    regular = {"start": pd.Timestamp(start, tz=tz), "end": pd.Timestamp(end, tz=tz)}
+    return {"exchangeTimezoneName": tz, "currentTradingPeriod": {"regular": regular}}
+
+
+@pytest.mark.parametrize(
+    "now_utc, kept",
+    [
+        ("2026-12-05 03:13", 2),  # 오늘(UTC) 봉이 아직 진행 중 → 뺀다
+        ("2026-12-06 00:40", 3),  # 마감 뒤 30분이 지남 → 둔다
+    ],
+)
+def test_drop_unfinished_last_bar_crypto(monkeypatch, now_utc, kept):
+    monkeypatch.setattr(data, "_now", lambda: pd.Timestamp(now_utc, tz="UTC"))
+    df = _bars("2026-12-03", "2026-12-04", "2026-12-05")
+    meta = _session("2026-12-05 00:00", "2026-12-05 23:59", "UTC")
+    assert len(data.drop_unfinished_last_bar(df, meta)) == kept
+
+
+@pytest.mark.parametrize(
+    "now_utc, kept",
+    [
+        ("2026-12-04 15:00", 1),  # 미국 장중(10:00 ET) → 당일 봉을 뺀다
+        ("2026-12-04 21:10", 1),  # 마감 10분 뒤 → 아직 확정 전으로 본다
+        ("2026-12-04 22:17", 2),  # 배포 시각(17:17 ET) → 둔다
+        ("2026-12-07 14:00", 2),  # 다른 날 → 둔다
+    ],
+)
+def test_drop_unfinished_last_bar_stock(monkeypatch, now_utc, kept):
+    monkeypatch.setattr(data, "_now", lambda: pd.Timestamp(now_utc, tz="UTC"))
+    df = _bars("2026-12-03", "2026-12-04")
+    meta = _session("2026-12-04 09:30", "2026-12-04 16:00", "America/New_York")
+    assert len(data.drop_unfinished_last_bar(df, meta)) == kept
+
+
+def test_drop_unfinished_last_bar_without_session_info(monkeypatch):
+    monkeypatch.setattr(data, "_now", lambda: pd.Timestamp("2026-12-05 03:13", tz="UTC"))
+    df = _bars("2026-12-04", "2026-12-05")
+    # 정규장 정보가 없으면 24시간 자산만 오늘 봉을 뺀다
+    assert len(data.drop_unfinished_last_bar(df, {"instrumentType": "CRYPTOCURRENCY"})) == 1
+    assert len(data.drop_unfinished_last_bar(df, {"instrumentType": "EQUITY"})) == 2
+    # epoch 초로 와도 된다 (예전 yfinance)
+    epoch = lambda t: int(pd.Timestamp(t, tz="UTC").timestamp())  # noqa: E731
+    regular = {"start": epoch("2026-12-05 00:00"), "end": epoch("2026-12-05 23:59")}
+    meta = {"exchangeTimezoneName": "UTC", "currentTradingPeriod": {"regular": regular}}
+    assert len(data.drop_unfinished_last_bar(df, meta)) == 1
+
+
+def test_download_drops_unfinished_bar(monkeypatch):
+    monkeypatch.setattr(data, "_now", lambda: pd.Timestamp("2026-12-05 03:13", tz="UTC"))
+    idx = pd.to_datetime(["2026-12-04", "2026-12-05"]).tz_localize("UTC")
+    df = pd.DataFrame({"Close": [1.0, 2.0], "Adj Close": [1.0, 2.0]}, index=idx)
+
+    class FakeTicker:
+        history_metadata = {**_session("2026-12-05 00:00", "2026-12-05 23:59", "UTC"), "currency": "USD"}
+
+        def __init__(self, symbol):
+            pass
+
+        def history(self, **kwargs):
+            return df
+
+    monkeypatch.setattr(data.yf, "Ticker", FakeTicker)
+    data._cache.clear()
+    out, _ = data._download("BTC-TEST")
+    assert list(out.index.strftime("%Y-%m-%d")) == ["2026-12-04"]
