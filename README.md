@@ -13,6 +13,7 @@ GitHub Pages에 올려서 브라우저로 볼 수 있고, 내 PC에서 실행하
 |---|---|
 | `site/` | 웹사이트 (GitHub Pages에 그대로 올라가는 폴더) |
 | `site/mdd.js` | MDD·분포·하락장 계산 로직 |
+| `site/format.js` | 숫자·날짜·기간을 화면 글자로 바꾸는 함수 |
 | `site/data/` | 가격 데이터 (자동 생성, 저장소에는 올리지 않음) |
 | `tickers.json` | 사이트에 넣을 종목 목록 |
 | `scripts/build_data.py` | `tickers.json`의 종목 데이터를 야후 파이낸스에서 받아 `site/data/`에 저장 |
