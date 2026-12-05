@@ -520,7 +520,7 @@
   function kpi(label, value, sub, opts = {}) {
     return el('div', { class: opts.lead ? 'kpi lead' : 'kpi' },
       el('div', { class: 'kpi-label', text: label }),
-      el('div', { class: opts.money ? 'kpi-value money' : 'kpi-value' }, value),
+      el('div', opts.id ? { class: 'kpi-value', 'data-kpi': opts.id } : { class: 'kpi-value' }, value),
       sub ? el('div', { class: 'kpi-sub', text: sub }) : null);
   }
 
@@ -532,8 +532,8 @@
   function renderKpis(s, cur) {
     const longest = s.longest;
     $('kpis').replaceChildren(
-      kpi('고점 대비 현재', pct(s.current_dd), `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}${s.recover_needed > 0 ? ` · 회복까지 ${recoverText(s.recover_needed)}` : ''}`, { lead: true }),
-      kpi('현재가', money(s.last_close, cur), `${fmtDay(s.last_day)} 종가`, { money: true }),
+      kpi('고점 대비 현재', pct(s.current_dd), `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}${s.recover_needed > 0 ? ` · 회복까지 ${recoverText(s.recover_needed)}` : ''}`, { lead: true, id: 'current' }),
+      kpi('현재가', money(s.last_close, cur), `${fmtDay(s.last_day)} 종가`, { id: 'price' }),
       kpi('최대 하락', pct(s.mdd), `${fmtDay(s.mdd_peak_day)} → ${fmtDay(s.mdd_day)}${s.mdd_recover_needed > 0 ? ` · 회복에 ${recoverText(s.mdd_recover_needed)}` : ''}`),
       kpi('평균 하락률', pct(s.avg_dd), '매일의 고점 대비 하락률 평균'),
       longest

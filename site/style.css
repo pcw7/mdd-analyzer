@@ -89,7 +89,7 @@ body {
 h1, h2, h3, p, dl, dd { margin: 0; }
 a { color: inherit; }
 button, input { font: inherit; color: inherit; }
-.num, table, .kpi-value, .level-price { font-variant-numeric: tabular-nums; }
+.num, table, .level-price { font-variant-numeric: tabular-nums; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
@@ -181,20 +181,19 @@ button, input { font: inherit; color: inherit; }
 /* 다시 계산·불러오는 동안 기존 화면을 그대로 두고 흐리게 */
 body.loading #result { opacity: 0.5; transition: opacity 120ms ease; }
 
-/* ---------- KPI strip: 한 카드를 1px 선으로 나눈다 ---------- */
+/* ---------- KPI: 한 카드를 1px 세로선으로 나눈다 ---------- */
 .kpis {
-  display: grid; grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr));
+  display: grid; grid-template-columns: 1.4fr repeat(4, minmax(0, 1fr));
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   margin-bottom: var(--space-3);
 }
-.kpi { padding: 16px var(--card-pad); min-width: 0; }
-.kpi + .kpi { border-left: 1px solid var(--border); }
-.kpi-label { color: var(--muted); }
-.kpi-value { margin-top: 6px; font-size: var(--fs-kpi); line-height: 28px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; }
+.kpi { padding: var(--space-5); min-width: 0; }
+.kpi + .kpi { border-left: 1px solid var(--rule); }
+.kpi-label { color: var(--muted); font-size: var(--fs-small); line-height: 16px; }
+.kpi-value { margin-top: var(--space-2); font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: normal; white-space: nowrap; }
 .kpi-value small { font-size: 14px; font-weight: 400; color: var(--muted); margin: 0 4px 0 1px; }
-.kpi.lead .kpi-value { font-size: var(--fs-lead); line-height: 38px; margin-top: 2px; }
-.kpi-value.money { font-weight: 700; }
-.kpi-sub { margin-top: 4px; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
+.kpi.lead .kpi-value { font-size: 36px; line-height: 42px; font-weight: 700; }
+.kpi-sub { margin-top: var(--space-1); color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
 
 /* ---------- panels ---------- */
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
@@ -312,6 +311,11 @@ tr.buy .meter > span { background: var(--accent); }
 
 /* ---------- tablet ---------- */
 @media (max-width: 1180px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi + .kpi { border-left: 0; }
+  .kpi.lead { grid-column: 1 / -1; border-bottom: 1px solid var(--rule); }
+  .kpi:nth-child(2n + 3) { border-left: 1px solid var(--rule); }
+  .kpi:nth-child(n + 4) { border-top: 1px solid var(--rule); }
   .span-8, .span-4, .span-7, .span-6, .span-5 { grid-column: 1 / -1; }
   .chart-box { flex: none; height: 320px; }
   .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
@@ -349,12 +353,9 @@ tr.buy .meter > span { background: var(--accent); }
   .filters .dates { display: none; order: 3; width: 100%; }
   body.dates-open .filters .dates { display: flex; }
 
-  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kpi { padding: 14px 16px; }
-  .kpi + .kpi { border-left: 0; }
-  .kpi.lead { grid-column: 1 / -1; border-bottom: 1px solid var(--border); }
-  .kpi:nth-child(2n + 3) { border-left: 1px solid var(--border); }
-  .kpi:nth-child(n + 4) { border-top: 1px solid var(--border); }
+  .kpi { padding: var(--space-4); }
+  .kpi-value { font-size: 24px; line-height: 30px; }
+  .kpi.lead .kpi-value { font-size: 32px; line-height: 38px; }
 
   .panel { padding: 16px; }
   .chart-box { height: 220px; min-height: 0; }
