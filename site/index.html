@@ -74,6 +74,7 @@
       </div>
 
       <div class="filters" id="filters">
+        <div class="filters-main">
         <div class="segmented" id="presets" role="group" aria-label="기간">
           <button type="button" data-years="0">전체</button>
           <button type="button" data-years="20">20년</button>
@@ -86,11 +87,18 @@
           <span aria-hidden="true">~</span>
           <input type="date" id="end" aria-label="종료일">
         </div>
+        </div>
+        <div class="filters-side">
         <div class="segmented" id="currency" role="group" aria-label="통화 기준" hidden>
           <button type="button" data-view="native" id="currency-native">달러</button>
           <button type="button" data-view="krw">원화</button>
         </div>
         <label class="check"><input type="checkbox" id="adjusted"> 배당 반영</label>
+          <label class="compare-box" id="compare-box">비교
+            <select id="compare-select" hidden></select>
+            <input id="compare-input" type="text" placeholder="종목 코드 + Enter" autocomplete="off" hidden>
+          </label>
+        </div>
       </div>
 
       <p id="status" class="status" role="status" aria-live="polite" hidden></p>
@@ -107,10 +115,6 @@
                 <button type="button" data-mode="dd">하락률</button>
                 <button type="button" data-mode="price">가격</button>
               </div>
-              <label class="compare-box" id="compare-box">비교
-                <select id="compare-select" hidden></select>
-                <input id="compare-input" type="text" placeholder="종목 코드 + Enter" autocomplete="off" hidden>
-              </label>
               <span class="meta" id="chart-sub"></span>
             </header>
             <div class="chart-box" id="chart-box">

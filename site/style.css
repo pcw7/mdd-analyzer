@@ -157,7 +157,11 @@ button, input { font: inherit; color: inherit; }
 .finding strong { color: var(--text); font-weight: 500; }
 .stamp { margin-top: 6px; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
 
-.filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 16px; }
+.filters { --control-height: 36px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin-bottom: 16px; }
+/* 툴바 한 줄: 왼쪽 기간 칩 + 날짜, 오른쪽 통화 · 배당 반영 · 비교 */
+.filters-main, .filters-side { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); min-width: 0; }
+.filters-side { margin-left: auto; }
+.filters .segmented button { height: calc(var(--control-height) - 4px); }
 .segmented {
   display: inline-flex; width: max-content; max-width: 100%;
   padding: 2px; gap: 2px; border-radius: var(--radius); background: var(--raised);
@@ -397,9 +401,14 @@ tr.buy .meter > span { background: var(--accent); }
   .title-row h1 { font-size: 22px; line-height: 28px; }
   .dates input { width: 132px; }
   /* 조회 조건은 두 줄까지: 날짜 직접 입력은 '직접'을 눌렀을 때만 */
-  .filters { gap: 8px 12px; }
+  .filters, .filters-side { gap: 8px 12px; }
+  .filters-main, .filters-side { width: 100%; }
+  .filters-side { margin-left: 0; flex-wrap: nowrap; }
+  .filters-side > * { white-space: nowrap; flex: none; }
+  .filters-side > .compare-box { flex: 1 1 0; min-width: 0; }
+  .compare-box select, .compare-box input { flex: 1 1 0; width: 0; min-width: 0; max-width: none; }
   .phone-only { display: inline-block; }
-  .filters .dates { display: none; order: 3; width: 100%; }
+  .filters .dates { display: none; width: 100%; }
   body.dates-open .filters .dates { display: flex; }
 
   .kpi { padding: var(--space-4); }
@@ -496,7 +505,7 @@ html.theme-switching, html.theme-switching *, html.theme-switching *::before, ht
 /* 두 종목 비교 */
 .compare-box { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-small); }
 .compare-box select, .compare-box input {
-  height: 26px; max-width: 150px; padding: 0 6px; border: 1px solid var(--control); border-radius: var(--radius-control);
+  height: var(--control-height, 32px); max-width: 150px; padding: 0 8px; border: 1px solid var(--control); border-radius: var(--radius-control);
   background: var(--surface); color: var(--text); font: inherit;
 }
 .compare-box [hidden] { display: none; }
