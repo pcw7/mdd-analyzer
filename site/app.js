@@ -1613,7 +1613,7 @@
   /* ---------- 지형 모드 ---------- */
 
   const TERRAIN_MAX_WEEK_CELLS = 1600; // 연도 x 53 이 이보다 많으면 월 격자로 줄인다
-  let terrain = null;
+  let terrain = null, terrainGrid = null;
 
   function renderTerrain(view) {
     const on = state.chartMode === 'terrain';
@@ -1622,19 +1622,21 @@
     box.dataset.terrain = on ? '1' : '0';
     $('terrain-summary').textContent = '';
     $('chart-sub').classList.toggle('terrain-sub', on);
-    if (!on) return;
+    if (!on) { hideTerrainTip(); return; }
     if (typeof Terrain === 'undefined' || typeof MDD.terrainGrid !== 'function') {
       $('chart-sub').textContent = '지형을 그릴 수 없어요.';
       return;
     }
     cv.hidden = false;
-    if (!terrain) terrain = Terrain.create(cv, {});
+    if (!terrain) { terrain = Terrain.create(cv, {}); bindTerrain(cv); }
     const sr = view.series;
     const nYears = new Date(sr.days[sr.days.length - 1] * 864e5).getUTCFullYear() - new Date(sr.days[0] * 864e5).getUTCFullYear() + 1;
     const step = nYears * 53 > TERRAIN_MAX_WEEK_CELLS ? 'month' : 'week';
     const grid = MDD.terrainGrid(sr.days, sr.dd, { step });
+    hideTerrainTip();
+    terrainGrid = grid;
     terrain.setColors({
-      top0: css('--accent-color'), top1: css('--negative'), side: 0.55, grid: css('--grid'),
+      hover: css('--text'), top0: css('--accent-color'), top1: css('--negative'), side: 0.55, grid: css('--grid'),
       text: css('--muted'), font: `11px ${css('--font')}`, bg: css('--surface'),
     });
     terrain.setData(grid);
@@ -1657,6 +1659,190 @@
     $('terrain-summary').textContent = rows.length
       ? `가장 깊은 해는 ${rows.map((r, i) => `${r.y}년(${(r.m * 100).toFixed(1).replace('-', '−')}%)`).join(', ')} 순이에요.`
       : '하락이 없었어요.';
+  }
+
+  /* ---------- 지형 상호작용 ---------- */
+
+  const TERRAIN_TAP_PX = 4;        // 이만큼 미만으로 움직인 눌렀다 뗌은 클릭/탭
+  const TERRAIN_YAW_PER_PX = 0.4, TERRAIN_PITCH_PER_PX = 0.3, TERRAIN_KEY_STEP = 5;
+  let terrainTip = null, terrainHover = null, tipTouch = false, terrainRaf = 0, resetRaf = 0, clickTimer = 0;
+
+  function terrainTipText(h) {
+    const g = terrainGrid, year = g.years[h.yi];
+    const when = g.step === 'month' ? `${year}년 ${h.ci + 1}월` : `${year}년 ${h.ci + 1}주차`;
+    return `${when} · ${fmtDay(h.cell.d)} · ${pct(h.cell.v, 1)}`;
+  }
+
+  function hideTerrainTip() {
+    terrainHover = null;
+    if (terrainTip) terrainTip.hidden = true;
+    if (terrain) terrain.setHover(null);
+  }
+
+  function requestTerrainRender() {
+    if (terrainRaf) return;
+    terrainRaf = requestAnimationFrame(() => { terrainRaf = 0; if (state.chartMode === 'terrain' && terrain) terrain.render(); });
+  }
+
+  // 셀 위 툴팁: 셀 투영 좌표 위 12px, 카드 밖으로 나가면 안쪽으로(위가 모자라면 아래로) 뒤집는다.
+  function showTerrainTip(h) {
+    const box = $('chart-box');
+    terrainHover = h;
+    terrain.setHover(h);
+    if (!terrainTip) {
+      terrainTip = el('div', { class: 'terrain-tip', role: 'status' });
+      box.append(terrainTip);
+      terrainTip.addEventListener('click', (e) => {
+        if (e.target.closest('.terrain-tip-link') && terrainHover) goBackTo2D(terrainHover.cell.d);
+      });
+    }
+    terrainTip.replaceChildren(el('span', { text: terrainTipText(h) }));
+    if (tipTouch) terrainTip.append(el('button', { type: 'button', class: 'terrain-tip-link', text: '2D 에서 보기' }));
+    terrainTip.classList.toggle('touch', tipTouch);
+    terrainTip.hidden = false;
+    const pt = terrain.cellPoint(h.yi, h.ci) || { x: 0, y: 0 };
+    const w = terrainTip.offsetWidth, th = terrainTip.offsetHeight;
+    const bw = box.clientWidth, bh = box.clientHeight;
+    let top = pt.y - 12 - th;
+    if (top < 0) top = pt.y + 12;
+    top = clamp(top, 0, Math.max(0, bh - th));
+    terrainTip.style.left = `${Math.round(clamp(pt.x - w / 2, 0, Math.max(0, bw - w)))}px`;
+    terrainTip.style.top = `${Math.round(top)}px`;
+    requestTerrainRender();
+  }
+
+  // 십자선 플러그인에 날짜를 프로그램으로 넣는다. 조회 범위 밖이면 십자선만 생략한다.
+  function showCrossAt(day) {
+    if (!chart || day == null) return;
+    const opts = chart.options.plugins.crosshair;
+    const pts = opts && opts.pts;
+    if (!pts || !pts.length) return;
+    const xv = day * 864e5;
+    if (xv < pts[0].x || xv > pts[pts.length - 1].x) return;
+    const i = nearestIndex(pts, xv);
+    const j = opts.cmpPts ? nearestIndex(opts.cmpPts, xv) : -1;
+    chart.$cross = { i, j };
+    opts.onChange(pts[i], j >= 0 ? opts.cmpPts[j] : null);
+    chart.draw();
+  }
+
+  function goBackTo2D(day) {
+    clearTimeout(clickTimer); clickTimer = 0;
+    state.chartMode = 'dd';
+    try { localStorage.setItem('mdd.chartMode', 'dd'); } catch { /* 저장 못 해도 괜찮아요 */ }
+    render();
+    showCrossAt(day);
+    const b = $('chart-mode').querySelector('button[data-mode="dd"]');
+    if (b && document.activeElement === $('terrain')) b.focus();
+  }
+
+  // 더블클릭 리셋: 200ms 보간(동작 줄이기면 즉시)
+  function resetTerrainView() {
+    if (!terrain) return;
+    cancelAnimationFrame(resetRaf); resetRaf = 0;
+    const from = terrain.getView(), to = Terrain.DEFAULT_VIEW;
+    if (RM.matches) { terrain.setView(to); terrain.render(); return; }
+    const t0 = performance.now(), D = 200;
+    const step = (now) => {
+      const u = Math.min(1, (now - t0) / D), e = 1 - (1 - u) ** 3;
+      terrain.setView(Terrain.lerpView(from, to, e));
+      terrain.render();
+      resetRaf = u < 1 ? requestAnimationFrame(step) : 0;
+    };
+    resetRaf = requestAnimationFrame(step);
+  }
+
+  function bindTerrain(cv) {
+    const ptrs = new Map();           // 눌린 포인터 id -> 좌표
+    let drag = null;                  // { id, x, y, view, moved, touch }
+    let pendingView = null;
+    const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const rotateTo = (v) => {
+      pendingView = v;
+      if (terrainRaf) return;
+      terrainRaf = requestAnimationFrame(() => {
+        terrainRaf = 0;
+        if (pendingView) terrain.setView(pendingView);
+        pendingView = null;
+        if (state.chartMode === 'terrain') terrain.render();
+      });
+    };
+    const hover = (e) => {
+      const p = local(e), h = terrain.hitTest(p.x, p.y);
+      if (!h) { if (terrainHover) hideTerrainTip(); requestTerrainRender(); return h; }
+      if (!terrainHover || terrainHover.yi !== h.yi || terrainHover.ci !== h.ci) { tipTouch = e.pointerType === 'touch'; showTerrainTip(h); }
+      return h;
+    };
+
+    cv.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      clearTimeout(clickTimer); clickTimer = 0;
+      cancelAnimationFrame(resetRaf); resetRaf = 0;
+      ptrs.set(e.pointerId, true);
+      if (ptrs.size > 1) { drag = null; cv.classList.remove('dragging'); hideTerrainTip(); return; } // 두 손가락 이상은 회전하지 않는다
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, view: terrain.getView(), moved: false, touch: e.pointerType === 'touch', shown: terrainHover };
+      try { cv.setPointerCapture(e.pointerId); } catch { /* 캡처 실패는 무시 */ }
+    });
+
+    cv.addEventListener('pointermove', (e) => {
+      if (!drag) { if (e.pointerType !== 'touch' && !ptrs.size) hover(e); return; }
+      if (e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved) {
+        if (Math.hypot(dx, dy) < TERRAIN_TAP_PX) return;
+        drag.moved = true;
+        cv.classList.add('dragging');
+        hideTerrainTip();
+      }
+      rotateTo(Terrain.clampView({ yaw: drag.view.yaw + dx * TERRAIN_YAW_PER_PX, pitch: drag.view.pitch + dy * TERRAIN_PITCH_PER_PX }));
+    });
+
+    const end = (e, cancelled) => {
+      ptrs.delete(e.pointerId);
+      const d = drag;
+      if (!d || e.pointerId !== d.id) return;
+      drag = null;
+      cv.classList.remove('dragging');
+      if (cancelled || d.moved) return;
+      const h = hover({ clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType });
+      if (d.touch) {
+        // 탭: 같은 셀을 다시 탭하면 툴팁을 닫는다(hover 가 방금 같은 셀이면 이전 상태를 기억해 토글)
+        if (!h || (d.shown && d.shown.yi === h.yi && d.shown.ci === h.ci)) hideTerrainTip();
+        return;
+      }
+      if (!h) return;
+      // 더블클릭(리셋)과 구분하려고 잠깐 기다렸다가 2D 로 간다
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => { clickTimer = 0; goBackTo2D(h.cell.d); }, 260);
+    };
+    cv.addEventListener('pointerup', (e) => end(e, false));
+    cv.addEventListener('pointercancel', (e) => end(e, true));
+    cv.addEventListener('lostpointercapture', (e) => { ptrs.delete(e.pointerId); });
+    cv.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'touch' || drag) return;
+      hideTerrainTip(); requestTerrainRender();
+    });
+    cv.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      clearTimeout(clickTimer); clickTimer = 0;
+      hideTerrainTip();
+      resetTerrainView();
+    });
+    cv.addEventListener('keydown', (e) => {
+      const v = terrain.getView();
+      const turn = { ArrowLeft: { yaw: -TERRAIN_KEY_STEP }, ArrowRight: { yaw: TERRAIN_KEY_STEP }, ArrowUp: { pitch: -TERRAIN_KEY_STEP }, ArrowDown: { pitch: TERRAIN_KEY_STEP } }[e.key];
+      if (turn) {
+        e.preventDefault(); hideTerrainTip();
+        rotateTo(Terrain.clampView({ yaw: v.yaw + (turn.yaw || 0), pitch: v.pitch + (turn.pitch || 0) }));
+      } else if (e.key === 'Home') {
+        e.preventDefault(); hideTerrainTip(); resetTerrainView();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const mc = terrainGrid && terrainGrid.minCell;
+        const day = terrainHover ? terrainHover.cell.d : mc ? mc.d : null;
+        if (day != null) goBackTo2D(day);
+      }
+    });
   }
 
   if (typeof ResizeObserver !== 'undefined') {

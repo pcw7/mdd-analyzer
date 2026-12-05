@@ -20,6 +20,12 @@
   const LIGHT = (() => { const l = [-0.5, 0.8, -0.45], n = Math.hypot(...l); return l.map((v) => v / n); })();
   const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
+  // 두 시점 사이 보간(t 0~1). 결과는 clampView 로 제한. 더블클릭 리셋 애니메이션에 쓴다.
+  function lerpView(a, b, t) {
+    const u = clamp(Number.isFinite(t) ? t : 1, 0, 1);
+    return clampView({ yaw: a.yaw + (b.yaw - a.yaw) * u, pitch: a.pitch + (b.pitch - a.pitch) * u });
+  }
+
   function clampView(v) {
     const yaw = Number.isFinite(v && v.yaw) ? v.yaw : DEFAULT_VIEW.yaw;
     const pitch = Number.isFinite(v && v.pitch) ? v.pitch : DEFAULT_VIEW.pitch;
@@ -115,13 +121,13 @@
     return pos === 0 || neg === 0;
   }
 
-  const DEFAULT_COLORS = { bg: '#15171c', top0: '#2dd4bf', top1: '#6ea3ff', side: '#3a4050', grid: '#a3a8b3', text: '#a3a8b3', font: '11px sans-serif' };
+  const DEFAULT_COLORS = { hover: '#ffffff', bg: '#15171c', top0: '#2dd4bf', top1: '#6ea3ff', side: '#3a4050', grid: '#a3a8b3', text: '#a3a8b3', font: '11px sans-serif' };
   const MARGIN = { l: 52, r: 18, t: 14, b: 36 };
 
   function create(canvas, opts) {
     const o = opts || {};
     const ctx = canvas.getContext('2d');
-    let grid = null, base = null, view = clampView(o.view), ds = 1;
+    let grid = null, base = null, hover = null, view = clampView(o.view), ds = 1;
     let colors = Object.assign({}, DEFAULT_COLORS, o.colors);
     let W = 0, H = 0, dpr = 1;
     let order = null, pal = null, lay = null;
@@ -244,7 +250,24 @@
         const o8 = q * 8;
         for (let t = 0; t < 4; t++) { polys[o8 + t * 2] = X[t]; polys[o8 + t * 2 + 1] = Y[t]; }
       }
+      drawHover(rows, cols);
       drawLabels(rows, cols, bx, by);
+    }
+
+    // 호버한 셀의 발자국(이웃 꼭짓점과의 중점으로 만든 사각형)을 밝은 1px 테두리로 한 번 더 그린다.
+    function drawHover(rows, cols) {
+      if (!hover || hover.yi < 0 || hover.yi >= rows || hover.ci < 0 || hover.ci >= cols) return;
+      const at = (r, c) => { const i = clamp(r, 0, rows - 1) * cols + clamp(c, 0, cols - 1); return [vxy[i * 2], vxy[i * 2 + 1]]; };
+      const me = at(hover.yi, hover.ci);
+      const mid = (r, c) => { const n = at(r, c); return [(me[0] + n[0]) / 2, (me[1] + n[1]) / 2]; };
+      const up = mid(hover.yi - 1, hover.ci), dn = mid(hover.yi + 1, hover.ci);
+      const lf = mid(hover.yi, hover.ci - 1), rt = mid(hover.yi, hover.ci + 1);
+      // 마름모 대신 두 축의 중점을 이은 평행사변형: (lf+up-me) 등
+      const pts = [[lf[0] + up[0] - me[0], lf[1] + up[1] - me[1]], [rt[0] + up[0] - me[0], rt[1] + up[1] - me[1]],
+        [rt[0] + dn[0] - me[0], rt[1] + dn[1] - me[1]], [lf[0] + dn[0] - me[0], lf[1] + dn[1] - me[1]]];
+      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let q = 1; q < 4; q++) ctx.lineTo(pts[q][0], pts[q][1]);
+      ctx.closePath(); ctx.lineWidth = 1; ctx.strokeStyle = colors.hover; ctx.stroke();
     }
 
     function drawLabels(rows, cols, bx, by) {
@@ -297,9 +320,10 @@
     }
 
     return {
-      setData(g) { grid = g; base = g && g.cells && g.cells.length ? fillHeights(g) : null; order = null; polys = null; vxy = null; lay = null; },
+      setData(g) { hover = null; grid = g; base = g && g.cells && g.cells.length ? fillHeights(g) : null; order = null; polys = null; vxy = null; lay = null; },
       setView(v) { view = clampView(Object.assign({}, view, v)); order = null; lay = null; },
       getView() { return Object.assign({}, view); },
+      setHover(h) { hover = h && Number.isInteger(h.yi) && Number.isInteger(h.ci) ? { yi: h.yi, ci: h.ci } : null; },
       setDepthScale(s) { ds = clamp(Number.isFinite(s) ? s : 1, 0, 1); },
       setColors(c) { colors = Object.assign({}, colors, c); buildPalette(); },
       render, resize() { measure(); },
@@ -308,5 +332,5 @@
     };
   }
 
-  return { create, project, drawOrder, colorAt, shadeAt, fillHeights, clampView, DEFAULT_VIEW };
+  return { create, lerpView, project, drawOrder, colorAt, shadeAt, fillHeights, clampView, DEFAULT_VIEW };
 });

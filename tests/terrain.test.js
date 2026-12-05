@@ -78,3 +78,38 @@ test('setView 는 범위로 clamp 되고 기본은 -35/50', () => {
   t.setView({ yaw: 99, pitch: 5 });
   assert.deepEqual(t.getView(), { yaw: 60, pitch: 20 });
 });
+
+test('호버: setHover 가 render 에 테두리 stroke 한 번만 더하고 해제하면 원래대로', () => {
+  const calls = { fill: 0, stroke: 0, styles: [] };
+  const ctx = new Proxy({}, {
+    get: (t, k) => (k === 'fill' ? () => { calls.fill++; } : k === 'stroke' ? () => { calls.stroke++; calls.styles.push(t.strokeStyle); } : k in t ? t[k] : () => {}),
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  const cv = { clientWidth: 400, clientHeight: 300, width: 0, height: 0, getContext: () => ctx };
+  const t = Terrain.create(cv, { colors: { hover: '#abcdef' } });
+  t.setData(makeGrid(5, 6));
+  t.render();
+  const base = { ...calls, styles: [] };
+  const baseStroke = base.stroke;
+  calls.fill = calls.stroke = 0; calls.styles = [];
+  t.setHover({ yi: 2, ci: 3 });
+  t.render();
+  assert.equal(calls.fill, base.fill, '폴리곤 수는 그대로');
+  assert.equal(calls.stroke, baseStroke + 1, '테두리 stroke 한 번 추가');
+  assert.ok(calls.styles.includes('#abcdef'));
+  calls.fill = calls.stroke = 0;
+  t.setHover(null);
+  t.render();
+  assert.equal(calls.stroke, baseStroke);
+  t.setHover({ yi: 99, ci: 0 }); calls.stroke = 0; t.render();
+  assert.equal(calls.stroke, baseStroke, '범위 밖 호버는 무시');
+});
+
+test('뷰 보간: 양끝·중간·제한', () => {
+  const a = { yaw: 40, pitch: 30 }, b = Terrain.DEFAULT_VIEW;
+  assert.deepEqual(Terrain.lerpView(a, b, 0), a);
+  assert.deepEqual(Terrain.lerpView(a, b, 1), b);
+  const m = Terrain.lerpView(a, b, 0.5);
+  assert.ok(Math.abs(m.yaw - 2.5) < 1e-9 && Math.abs(m.pitch - 40) < 1e-9);
+  assert.deepEqual(Terrain.lerpView({ yaw: 100, pitch: 5 }, { yaw: 100, pitch: 5 }, 0.3), { yaw: 60, pitch: 20 });
+});
