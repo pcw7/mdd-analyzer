@@ -1423,6 +1423,22 @@
         ctx.fillStyle = c.surface;
         ctx.fillText(chip.label, left + 6, top + h / 2 + 0.5);
       }
+
+      // 선 끝 이름표(겹쳐 보기): 끝점 오른쪽에 이름. 위에서부터 놓고 겹치면 아래로 비킨다
+      const tags = (opts.endLabels || []).map((l) => ({ ...l, px: x.getPixelForValue(l.x), py: y.getPixelForValue(l.y) })).sort((p, q) => p.py - q.py);
+      let prevBottom = -Infinity;
+      for (const l of tags) {
+        ctx.font = `${l.bold ? 600 : 500} 11px ${c.font}`;
+        let top = clamp(Math.round(l.py - 7), a.top, a.bottom - 14);
+        if (top < prevBottom + 2) top = Math.min(prevBottom + 2, a.bottom - 14);
+        prevBottom = top + 14;
+        const left = Math.min(Math.round(l.px) + 6, Math.round(a.right) + 6);
+        const w = ctx.measureText(l.label).width;
+        ctx.fillStyle = c.surfaceAlpha;
+        ctx.fillRect(left - 2, top, w + 4, 14);
+        ctx.fillStyle = l.color;
+        ctx.fillText(l.label, left, top + 7.5);
+      }
       ctx.restore();
     },
   };
@@ -1615,8 +1631,19 @@
     const ds = [];
     if (ov.current) ds.push({ ...base, label: '현재', data: toPts(ov.current.pts), borderColor: c.hue, borderWidth: 2.5, order: 0 });
     if (ov.median.length) ds.push({ ...base, label: '과거 중앙값', data: toPts(ov.median), borderColor: c.text, borderDash: [6, 4], borderWidth: 1.5, order: 1 });
-    const grey = hexToRgba(c.muted, 0.4);
-    for (const p of ov.past) ds.push({ ...base, label: fmtDay(p.peak_day), data: toPts(p.pts), borderColor: grey, borderWidth: 1, order: 2 });
+    // 과거 선: 깊을수록 조금 진한 회색(0.3~0.6). 호버한 선은 완전한 회색 2px
+    const deepestPast = Math.min(-0.01, ...ov.past.map((p) => p.depth));
+    const greyOf = (p, hot) => hexToRgba(c.muted, hot ? 1 : 0.3 + 0.3 * (p.depth / deepestPast));
+    for (const p of ov.past) ds.push({ ...base, label: fmtDay(p.peak_day), data: toPts(p.pts), borderColor: greyOf(p, false), borderWidth: 1, order: 2, episode: p });
+    // 선 끝 이름표: 지금 · 중앙값 · 가장 깊었던 과거 3개(고점 연도). 나머지는 호버하면 부제에 나온다
+    const endOf = (pts) => pts[pts.length - 1];
+    const endLabels = [];
+    if (ov.current) { const e = endOf(ov.current.pts); endLabels.push({ x: e.x, y: e.y * 100, label: '지금', color: c.hue, bold: true }); }
+    if (ov.median.length) { const e = endOf(ov.median); endLabels.push({ x: e.x, y: e.y * 100, label: '중앙값', color: c.text }); }
+    for (const p of ov.past.slice().sort((p, q) => p.depth - q.depth).slice(0, 3)) {
+      const e = endOf(p.pts);
+      endLabels.push({ x: e.x, y: e.y * 100, label: fmtDay(p.peak_day).slice(0, 4), color: c.muted });
+    }
     let deepest = 0;
     for (const d of ds) for (const p of d.data) if (p.y < deepest) deepest = p.y;
     const step = deepest < -50 ? 25 : deepest < -30 ? 20 : deepest < -15 ? 10 : 5; // 가로 격자 3~5개
@@ -1626,12 +1653,36 @@
     o.scales.x = { type: 'linear', min: 0, max: maxDays, grid: { display: false }, border: { display: false }, ticks: { color: c.faint, maxRotation: 0, maxTicksLimit: 8, callback: dayTick } };
     o.scales.y.min = ymin;
     o.scales.y.ticks.stepSize = step;
-    o.plugins.overlay = { lines: [], notes: [], endChips: [], colors: c, off: true };
+    o.plugins.overlay = { lines: [], notes: [], endChips: [], endLabels, colors: c, off: true };
     o.plugins.crosshair = { ...o.plugins.crosshair, off: true };
     o.plugins.legend = { display: false };
+    o.layout.padding.right = 44; // 이름표('중앙값') 자리
     if (o.plugins.decimation) o.plugins.decimation.enabled = false;
-    const parts = [`고점 이후 ${span(maxDays)}까지`, `과거 ${ov.count}번(회색)`, '중앙값(점선)', ov.current ? '현재(청록)' : '지금은 고점이라 현재 선이 없어요'];
-    $('chart-sub').textContent = parts.join(' · ');
+    const parts = [`고점 이후 ${span(maxDays)}까지`, `과거 ${ov.count}번(회색)`, '중앙값(점선)', ov.current ? '현재(청록)' : '지금은 고점이라 현재 선이 없어요', '선에 올리면 그 하락장'];
+    const sub = parts.join(' · ');
+    $('chart-sub').textContent = sub;
+    // 호버: 가장 가까운 점(24px 안)의 선만 밝히고, 그 하락장의 고점·깊이·회복 기간을 부제에
+    o.interaction = { mode: 'nearest', axis: 'xy', intersect: false };
+    o.onHover = (e, items, ch) => {
+      let idx = -1;
+      if (items.length && e && e.x != null) {
+        const el_ = items[0].element;
+        if (Math.hypot(el_.x - e.x, el_.y - e.y) <= 24) idx = items[0].datasetIndex;
+      }
+      if (ch.$hover === idx) return;
+      ch.$hover = idx;
+      let hot = null;
+      ch.data.datasets.forEach((d, i) => {
+        if (!d.episode) return;
+        d.borderColor = greyOf(d.episode, i === idx);
+        d.borderWidth = i === idx ? 2 : 1;
+        if (i === idx) hot = d.episode;
+      });
+      $('chart-sub').textContent = hot
+        ? `${fmtDay(hot.peak_day)} 고점 · 최대 ${pct(hot.depth)} · ${hot.recovered ? `${span(hot.total_days)} 만에 회복` : '아직 회복 전'}`
+        : sub;
+      ch.update('none');
+    };
   }
 
   // 겹쳐 보기 x축 눈금: 고점 이후 일수를 읽기 좋은 단위로
