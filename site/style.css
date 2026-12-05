@@ -698,14 +698,14 @@ body.skel #result { opacity: 1; }
 body.skel #finding, body.skel #symbol-meta { border-radius: var(--radius); background: var(--raised); }
 body.skel #finding { width: 45%; height: 22px; }
 body.skel #symbol-meta { width: 30%; height: 16px; }
-body.skel #result .grid > :not(.chart-panel):not(.levels-panel) { display: none; }
+body.skel #result .grid > :not(.chart-panel):not(.levels-panel), body.staging #result .grid > :not(.chart-panel):not(.levels-panel) { display: none; } /* staging: 첫 로드에서 표 넷이 다음 태스크에 그려지는 동안(3차 6단계) */
 body.skel #result .panel { pointer-events: none; }
-body.skel .chart-box::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); background-color: var(--raised); background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent); background-size: 200% 100%; animation: sk-shimmer 1.2s linear infinite; }
+.chart-box.pending::after, body.skel .chart-box::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); background-color: var(--raised); background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent); background-size: 200% 100%; animation: sk-shimmer 1.2s linear infinite; }
 body.skel .level-price { width: 72px; height: 18px; margin: 3px 0; border-radius: var(--radius-control); background-color: var(--raised); background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent); background-size: 200% 100%; animation: sk-shimmer 1.2s linear infinite; }
 body.skel .level-sub { width: 60%; height: 28px; margin: 8px 0 2px; border-radius: var(--radius-control); background-color: var(--raised); }
 @media (max-width: 860px) { .sk-value { height: 24px; } }
 @media (prefers-reduced-motion: reduce) {
-  .sk, body.skel .chart-box::after, body.skel .level-price { animation: none; background-image: none; }
+  .sk, .chart-box.pending::after, body.skel .chart-box::after, body.skel .level-price { animation: none; background-image: none; }
 }
 body.skel .hero { min-height: 164px; }
 body.skel .hero-now > *, body.skel .hero-spark > *, body.skel .hero-share { visibility: hidden; }

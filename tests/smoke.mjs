@@ -88,7 +88,8 @@ try {
 
   await send('Page.navigate', { url: `${BASE}?q=${encodeURIComponent(first)}${second ? `&compare=${encodeURIComponent(second)}` : ''}` });
   check(`첫 종목 로드(${first})`, await waitFor(LOADED, 25000));
-  check('차트 렌더', (await ev(`!!window.Chart && !!Chart.getChart('chart') && Chart.getChart('chart').data.datasets.reduce((n, d) => n + d.data.length, 0) > 10`)) === true);
+  // Chart.js 는 첫 그림 뒤에 따로 온다(3차 6단계) — 결론이 보인 뒤 몇 초 안에 차트가 그려지면 된다
+  check('차트 렌더', await waitFor(`!!window.Chart && !!Chart.getChart('chart') && Chart.getChart('chart').data.datasets.reduce((n, d) => n + d.data.length, 0) > 10`, 10000));
   if (second) check(`비교 종목(${second})`, await waitFor(`document.getElementById('dist').classList.contains('cmp') || document.getElementById('compare-note').textContent.length > 0`, 10000));
 
   await ev(`document.querySelector('#presets button[data-years="5"]').click()`);

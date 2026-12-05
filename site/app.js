@@ -56,6 +56,40 @@
   const cache = new Map();
   let chart = null;
 
+  // Chart.js 는 첫 그림 뒤에 불러온다(3차 6단계 폰 성능): 결론·숫자보다 먼저 59KB 를 받고 실행할 이유가 없다. 오기 전의 그리기 요청은 마지막 것만 기억했다가 도착하면 한다
+  const CHART_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
+  const CHART_SRI = 'sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD';
+  let chartLoad = null; // null(아직) · 'loading' · 'ok' · 'failed'
+  let chartPending = null;
+  function ensureChartJs() {
+    if (chartLoad || typeof Chart !== 'undefined') return;
+    chartLoad = 'loading';
+    const s = document.createElement('script');
+    s.src = CHART_SRC; s.integrity = CHART_SRI; s.crossOrigin = 'anonymous'; s.async = true;
+    const done = (ok) => { chartLoad = ok ? 'ok' : 'failed'; const f = chartPending; chartPending = null; if (f) f(); };
+    s.onload = () => done(true);
+    s.onerror = () => done(false);
+    document.head.append(s);
+  }
+
+  // 그리기 뒤 한 프레임에 레이아웃 읽기를 모은다(3차 6단계 폰 성능): render() 도중 offsetLeft·getBoundingClientRect 를 읽으면 그때마다 강제 레이아웃이 돈다.
+  // late 는 쓰기(라벨 숨김 등)를 하는 일 — 다른 읽기들 뒤에 돌려 레이아웃을 한 번만 돌린다
+  const afterPaint = (() => {
+    const early = new Set(), late = new Set();
+    let scheduled = false;
+    return (fn, isLate = false) => {
+      (isLate ? late : early).add(fn);
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        const fns = [...early, ...late];
+        early.clear(); late.clear();
+        for (const f of fns) f();
+      });
+    };
+  })();
+
   /* ---------- 작은 도우미 ---------- */
 
   function el(tag, props = {}, ...children) {
@@ -343,9 +377,11 @@
       } else {
         cancelDraw();
         drawing = true;
-        try { render(); } finally { drawing = false; }
+        let staged = null;
+        try { staged = render(!hadPrev); } finally { drawing = false; }
         playDraw();
-        if (!hadPrev) introPending = true;
+        if (!hadPrev) { skelClear(false); startIntro(); } // 히어로가 그려졌으니 스켈레톤은 바로 걷고 카드 등장 시작
+        if (staged) await staged; // 표까지 그려진 뒤에 finally(loading 해제)가 돈다
       }
       return true;
     } catch (err) {
@@ -501,8 +537,8 @@
 
   /* ---------- 화면 그리기 ---------- */
 
-  function render() {
-    if (!state.raw) return;
+  function render(staged = false) {
+    if (!state.raw) return null;
     if (costState.symbol !== state.raw.symbol) loadCost();
     let views;
     try {
@@ -531,13 +567,24 @@
     renderCost(view, cur);
     renderChart(view, cur, thresholds, buy);
     renderCompareNote(view);
-    renderLadder(view, cur, base, buy);
-    renderEpisodes(view);
-    renderCalendar();
-    renderSimulation(view, cur, thresholds, buy);
-    renderYearly(view, cur);
     markWatch();
-    updateScrollHints();
+    // 표 넷은 첫 로드에서만 다음 태스크로(3차 6단계 폰 성능): 결론·숫자가 먼저 그려지고(LCP), 긴 태스크가 둘로 나뉜다.
+    // 그 사이 body.staging 이 표 자리를 가린다(스켈레톤과 같은 규칙). 종목 전환·기간 변경은 지금처럼 한 번에
+    const tables = () => {
+      renderLadder(view, cur, base, buy);
+      renderEpisodes(view);
+      renderCalendar();
+      renderSimulation(view, cur, thresholds, buy);
+      renderYearly(view, cur);
+      afterPaint(updateScrollHints);
+    };
+    if (!staged) { tables(); return null; }
+    document.body.classList.add('staging');
+    return new Promise((resolve) => requestAnimationFrame(() => setTimeout(() => {
+      document.body.classList.remove('staging');
+      if (state.views === views) tables(); // 그 사이 다른 종목·기간으로 바뀌었으면 그쪽이 이미 다 그렸다
+      resolve();
+    }, 0)));
   }
 
   function renderControls(views) {
@@ -810,7 +857,7 @@
     const box = $('ruler');
     box.replaceChildren(...kids);
     box.setAttribute('aria-label', `낙폭 자: ${nowText}, ${marks.map((m) => m.label).join(', ')}, 최대 하락 ${pct(s.mdd)}`);
-    requestAnimationFrame(layoutRuler);
+    afterPaint(layoutRuler, true);
   }
   // 자 아래 눈금 이름표가 양 끝 이름표나 앞 이름표와 겹치면(좁은 화면) 숨긴다. 눈금 자체와 title·aria-label 은 남는다
   function layoutRuler() {
@@ -901,7 +948,12 @@
         el('span', { class: `period-ret${p.ret > 0.00005 ? ' gain' : p.ret < -0.00005 ? ' loss' : ''}`, text: fmtRet(p.ret) })), custom);
     }
     markPreset();
-    // 좁은 화면: 눌린 칩이 가로 스크롤 밖에 있으면 보이게(세로 스크롤은 건드리지 않는다)
+    afterPaint(scrollPresetIntoView);
+  }
+
+  // 좁은 화면: 눌린 칩이 가로 스크롤 밖에 있으면 보이게(세로 스크롤은 건드리지 않는다). offsetLeft 읽기는 그리기 뒤 한 프레임에 모아서
+  function scrollPresetIntoView() {
+    const box = $('presets');
     const on = box.querySelector('.period[aria-pressed="true"]');
     if (on && (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = Math.max(0, on.offsetLeft - 8);
   }
@@ -1884,10 +1936,19 @@
     if (typeof Chart === 'undefined') {
       if (chart) { chart.destroy(); chart = null; }
       canvas.hidden = true;
+      if (chartLoad !== 'failed') { // 아직 불러오는 중: 도착하면 이 그리기를 다시 한다. 그 사이 상자는 스켈레톤
+        box.classList.add('pending');
+        const wasDrawing = drawing; // 첫 로드의 선 그려짐 애니메이션은 Chart.js 가 도착한 뒤에
+        chartPending = () => { drawing = wasDrawing; try { renderChart(view, cur, thresholds, buy); } finally { drawing = false; } playDraw(); };
+        ensureChartJs();
+        return;
+      }
+      box.classList.remove('pending');
       if (!notice) box.append(el('p', { class: 'meta chart-missing', text: '차트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' }));
       return;
     }
     if (notice) notice.remove();
+    box.classList.remove('pending');
     canvas.hidden = false;
     const priceMode = state.chartMode === 'price';
     const overlayMode = state.chartMode === 'overlay';
@@ -2345,7 +2406,7 @@
     const span = `${grid.years[0]}~${grid.years[grid.years.length - 1]}`;
     $('calendar-meta').textContent = `${span} · 칸은 그 달의 최저 하락률`;
     $('calendar-canvas').setAttribute('aria-label', `${span} 연도별·월별 최저 하락률 달력${deepest.y ? `. 가장 깊은 달은 ${deepest.y}년 ${deepest.m + 1}월 ${pct(deepest.v)}` : ''}`);
-    if (det.open) drawCalendar();
+    if (det.open) afterPaint(drawCalendar); // 캔버스 폭 읽기(clientWidth)는 그리기 뒤 한 프레임에(3차 6단계)
   }
 
   // 캔버스 하나에 직접 그린다. 진할수록 깊게 빠진 달(-50% 이상이면 가장 진함). 지금 보는 기간은 테두리로 표시
@@ -2807,7 +2868,10 @@
       if (Number.isNaN(updated.getTime())) {
         $('data-info').textContent = count;
       } else {
-        const when = updated.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+        // KST(UTC+9, 서머타임 없음)를 직접 계산한다 — Intl.DateTimeFormat 생성이 느린 폰에서 수십 ms 걸렸다(3차 6단계). 모양은 그대로 "12. 5. 12:19"
+        const k = new Date(updated.getTime() + 9 * 3600e3);
+        const two = (n) => String(n).padStart(2, '0');
+        const when = `${k.getUTCMonth() + 1}. ${k.getUTCDate()}. ${two(k.getUTCHours())}:${two(k.getUTCMinutes())}`;
         $('data-info').textContent = `${count} · ${when} 갱신`;
       }
       // 며칠째 갱신이 없으면 띠로 알린다 — 빌드가 실패하면 이전 사이트가 그대로 남아 화면만 봐서는 모르니까
@@ -2941,10 +3005,10 @@
       };
       place(true);
       requestAnimationFrame(() => requestAnimationFrame(() => thumb.classList.add('ready')));
-      new MutationObserver(() => { lastSwitch = performance.now(); place(false); }).observe(seg, { attributes: true, attributeFilter: ['aria-pressed', 'hidden'], subtree: true });
+      new MutationObserver(() => { lastSwitch = performance.now(); afterPaint(() => place(false)); }).observe(seg, { attributes: true, attributeFilter: ['aria-pressed', 'hidden'], subtree: true });
       // 활성 전환 직후의 폭 변화(글자 굵기)는 미끄러지는 중이므로 즉시 이동하지 않는다
       new ResizeObserver(() => place(performance.now() - lastSwitch > 250)).observe(seg);
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => place(true));
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => afterPaint(() => place(true)));
     });
   }
 
