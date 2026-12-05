@@ -71,19 +71,3 @@ def test_one_bad_ticker_does_not_stop_others(tmp_path):
     index = make_site(tmp_path)
     index["tickers"].insert(0, {"code": "BAD", "file": "missing.json"})
     assert share_cards.write_share_pages(index, tmp_path, "https://x.github.io/mdd/") == 2
-
-
-def test_terrain_keeps_card_size_and_background(tmp_path):
-    from PIL import Image
-
-    from data import terrain_grid
-
-    days = [20000 + i * 20 for i in range(60)]
-    close = [100 + (i % 7) * 5 - i * 0.5 for i in range(60)]
-    img = Image.new("RGB", (share_cards.CARD_W, share_cards.CARD_H), share_cards.BG)
-    assert share_cards.draw_terrain(img, terrain_grid(days, close)) is True
-    assert img.size == (1200, 630)
-    assert img.getpixel((5, 5)) == share_cards.BG and img.getpixel((1190, 620)) == share_cards.BG
-    assert img.getpixel((60, 600)) == share_cards.BG  # 글자 영역은 건드리지 않는다
-    one_year = terrain_grid([20000, 20010], [100, 90])
-    assert share_cards.draw_terrain(img, one_year) is False

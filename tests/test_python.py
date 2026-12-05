@@ -531,31 +531,3 @@ def test_spark_points_short_and_empty():
     assert len(data.spark_points(days, [1.0 + i for i in days])) == 10
     assert data.spark_points([], []) == []
     assert data.spark_points([1, 2], [float("nan"), 0]) == []
-
-
-def _ymd(y, m, d):
-    from datetime import date
-
-    return (date(y, m, d) - date(1970, 1, 1)).days
-
-
-def test_terrain_grid_years_and_months():
-    days = [_ymd(2020, 12, 30), _ymd(2021, 1, 4), _ymd(2022, 6, 1)]
-    g = data.terrain_grid(days, [100, 90, 95])
-    assert g["years"] == [2020, 2021, 2022]
-    assert g["cols"] == 12 and len(g["cells"]) == 3 and all(len(r) == 12 for r in g["cells"])
-
-
-def test_terrain_grid_month_takes_deepest_drawdown():
-    days = [_ymd(2021, 3, 1), _ymd(2021, 3, 2), _ymd(2021, 3, 3), _ymd(2021, 4, 1)]
-    g = data.terrain_grid(days, [100, 80, 90, 95])
-    assert g["cells"][0][2] == pytest.approx(-0.2)
-    assert g["cells"][0][3] == pytest.approx(-0.05)
-    assert g["min"] == pytest.approx(-0.2)
-
-
-def test_terrain_grid_missing_months_are_none():
-    g = data.terrain_grid([_ymd(2021, 1, 4), _ymd(2021, 5, 3)], [100, 90])
-    assert g["cells"][0][0] == 0
-    assert g["cells"][0][1] is None and g["cells"][0][3] is None
-    assert g["cells"][0][4] == pytest.approx(-0.1)

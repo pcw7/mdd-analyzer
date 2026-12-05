@@ -1,10 +1,10 @@
 // 서비스 워커: 네트워크 먼저, 실패하면 마지막으로 받아 둔 캐시를 쓴다. 경로는 모두 상대 경로(GitHub Pages 하위 폴더 대응).
 // 앱 파일을 바꿔 배포할 때는 VERSION을 올려 옛 캐시를 지운다.
-const VERSION = 'v5'; // 3D 업그레이드(하락의 지형·능선·입체감, 2026-12-05) 반영
+const VERSION = 'v6'; // 지형 제거(2026-12-05)
 const CACHE = `mdd-${VERSION}`;
 const CHART_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
 const SHELL = [
-  './', 'index.html', 'app.js', 'mdd.js', 'terrain.js', 'format.js', 'mode.js', 'style.css', 'manifest.webmanifest',
+  './', 'index.html', 'app.js', 'mdd.js', 'format.js', 'mode.js', 'style.css', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 

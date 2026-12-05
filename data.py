@@ -313,32 +313,6 @@ def spark_points(days: list[int], close: list[float], n: int = 52, window_days: 
     return [round(v, 4) + 0.0 for v in vals]
 
 
-def terrain_grid(days: list[int], close: list[float], step: str = "month") -> dict:
-    """지형(3D 산맥)용 격자: 연도 × 월(1~12). 셀 = 그 달의 가장 깊은 '최고가 대비 하락률'(분수, 0 이하), 없는 달은 None.
-
-    사이트의 MDD.terrainGrid 와 같은 규칙(달력 연도·월). step 은 현재 'month' 만 지원한다.
-    반환: {'years': [오름차순], 'cols': 12, 'cells': [연도별 12칸], 'min': 가장 깊은 값}
-    """
-    from datetime import date, timedelta
-
-    base = date(1970, 1, 1)
-    peak = 0.0
-    cells: dict[int, list] = {}
-    low = 0.0
-    for d, c in zip(days, close):
-        if c is None or not math.isfinite(c) or c <= 0:
-            continue
-        peak = max(peak, c)
-        v = c / peak - 1
-        dt = base + timedelta(days=int(d))
-        row = cells.setdefault(dt.year, [None] * 12)
-        cur = row[dt.month - 1]
-        row[dt.month - 1] = v if cur is None else min(cur, v)
-        low = min(low, v)
-    years = sorted(cells)
-    return {"years": years, "cols": 12, "cells": [cells[y] for y in years], "min": low}
-
-
 def payload(symbol: str, df: pd.DataFrame, meta: dict) -> dict:
     """사이트와 로컬 서버가 함께 쓰는 종목 가격 JSON."""
     close = df["Close"]

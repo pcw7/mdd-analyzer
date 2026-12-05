@@ -78,8 +78,6 @@ def summarize(entry: dict, payload: dict) -> dict:
         "dd": entry.get("dd", cur / peak - 1),
         "mdd": worst,
         "asof": epoch_day_to_str(payload["d"][-1]),
-        "days": payload["d"],
-        "close": close,
     }
 
 
@@ -127,61 +125,6 @@ def _font(size: int):
         return ImageFont.load_default()
 
 
-TERRAIN_BOX = (700, 110, 1150, 470)  # 카드 오른쪽 위 — 큰 숫자 오른쪽, 종목 줄 위
-TEAL, BLUE, WALL = (45, 212, 191), (110, 163, 255), (58, 64, 80)
-
-
-def draw_terrain(img, grid: dict, box=TERRAIN_BOX) -> bool:
-    """작은 등각 산맥 메시(장식). 높이=|하락률|, 앞=최근 연도, 라벨 없음. 연도가 2개 미만이면 그리지 않고 False."""
-    years, cells = grid["years"], grid["cells"]
-    if len(years) < 2:
-        return False
-    K, C = len(years), grid["cols"]
-    # 없는 달은 직전 값(없으면 0)으로 메워 면이 끊기지 않게 한다
-    val = [[0.0] * C for _ in range(K)]
-    for k in range(K):
-        last = 0.0
-        for c in range(C):
-            v = cells[k][c]
-            last = abs(v) if v is not None else last
-            val[k][c] = last
-    deep = max(abs(grid["min"]), 0.25)
-    bx0, by0, bx1, by1 = box
-    bw, bh = bx1 - bx0, by1 - by0
-    A, B = 1.0, 0.5  # 등각 기울기
-    ground_h = (K - 1 + C - 1) * B
-    hz = 0.35 * (ground_h + 0.35 * ground_h) / 0.65 / deep  # 가장 깊은 곳이 전체 높이의 약 35%
-    z = lambda k, c: val[k][c] * hz  # noqa: E731
-    P = lambda k, c, h: ((c + k) * A, (k - c) * B - h)  # noqa: E731  앞(최근) = 화면 아래, 왼쪽(c=0) 가장자리 보임
-    pts = [P(k, c, z(k, c)) for k in range(K) for c in range(C)] + [P(k, c, 0) for k in range(K) for c in range(C)]
-    x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
-    y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
-    sc = min(bw / (x1 - x0), bh / (y1 - y0))
-    ox = bx0 + (bw - (x1 - x0) * sc) / 2 - x0 * sc
-    oy = by0 + (bh - (y1 - y0) * sc) / 2 - y0 * sc
-    S = lambda k, c, h: tuple(round(v) for v in (ox + P(k, c, h)[0] * sc, oy + P(k, c, h)[1] * sc))  # noqa: E731
-    g = ImageDraw.Draw(img)
-    mix = lambda a, b, t: tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))  # noqa: E731
-    shade = lambda col, f: tuple(round(v * f) for v in col)  # noqa: E731
-    # 벽: 앞(k=K-1) 가장자리와 왼쪽(c=0) 가장자리를 바닥까지
-    for c in range(C - 1):
-        g.polygon([S(K - 1, c, z(K - 1, c)), S(K - 1, c + 1, z(K - 1, c + 1)), S(K - 1, c + 1, 0), S(K - 1, c, 0)], fill=shade(WALL, 0.85))
-    for k in range(K - 1):
-        g.polygon([S(k, 0, z(k, 0)), S(k + 1, 0, z(k + 1, 0)), S(k + 1, 0, 0), S(k, 0, 0)], fill=WALL)
-    # 윗면: 먼 것부터(k - c 가 작은 것이 뒤)
-    quads = sorted(((k, c) for k in range(K - 1) for c in range(C - 1)), key=lambda q: (q[0] - q[1], q[0]))
-    for k, c in quads:
-        h = [z(k, c), z(k, c + 1), z(k + 1, c + 1), z(k + 1, c)]
-        t = min(1.0, (sum(val[k][c : c + 2]) + sum(val[k + 1][c : c + 2])) / 4 / 0.5)
-        # 법선 x 성분: 서쪽(c 방향) 기울기가 클수록 어둡게 → 0.6~1.0
-        slope = ((h[1] + h[2]) - (h[0] + h[3])) / 2 / hz
-        f = max(0.6, min(1.0, 0.85 - slope * 0.9))
-        poly = [S(k, c, h[0]), S(k, c + 1, h[1]), S(k + 1, c + 1, h[2]), S(k + 1, c, h[3])]
-        col = shade(mix(TEAL, BLUE, t), f)
-        g.polygon(poly, fill=col, outline=shade(col, 0.8))
-    return True
-
-
 def draw_card(s: dict, path: Path) -> None:
     # 맑은 고딕에는 진짜 마이너스(−)가 없어서 이미지에서는 하이픈(-)으로 그린다
     fmt_pct = lambda r: globals()["fmt_pct"](r).replace("−", "-")  # noqa: E731
@@ -197,13 +140,6 @@ def draw_card(s: dict, path: Path) -> None:
     )
     d.text((60, 490), line, font=_font(36), fill=FG)
     d.text((60, 550), f"{s['asof']} 기준", font=_font(30), fill=MUTED)
-    try:
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-        from data import terrain_grid
-
-        draw_terrain(img, terrain_grid(s["days"], s["close"]))
-    except Exception as exc:  # 지형은 장식이라 실패해도 카드는 만든다
-        print(f"⚠ 지형 생략: {exc}")
     path.parent.mkdir(parents=True, exist_ok=True)
     img.save(path, "PNG")
 
