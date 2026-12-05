@@ -1199,13 +1199,29 @@
     const a = ch.chartArea;
     const px = pulseInfo && a ? ch.scales.x.getPixelForValue(pulseInfo.x) : NaN;
     const py = pulseInfo && a ? ch.scales.y.getPixelForValue(pulseInfo.y) : NaN;
-    const ok = !RM.matches && pulseInfo && !box.querySelector('.chart-reveal')
+    const ok = !RM.matches && !morphing && pulseInfo && !box.querySelector('.chart-reveal')
       && px >= a.left - 1 && px <= a.right + 1 && py >= a.top - 1 && py <= a.bottom + 1;
     if (!ok) { if (el_) el_.hidden = true; return; }
     if (!el_) { el_ = el('div', { class: 'pulse', 'aria-hidden': 'true' }); box.append(el_); }
     el_.style.left = `${px}px`;
     el_.style.top = `${py}px`;
     el_.hidden = false;
+  }
+  // 범위 전환 모핑: 세그먼트·날짜 입력 핸들러가 rangeChanged 를 세우고 render() 를 부르면 renderChart 가 한 번 쓰고 내린다.
+  // 동작 줄이기이거나 데시메이션 뒤 점 수(추정)가 상한을 넘으면 모핑 없이 즉시 바꾼다.
+  const MORPH_MS = 300;
+  const MORPH_MAX_POINTS = 2500;
+  let rangeChanged = false;
+  let morphing = false;
+  function morphOk(ch, cfg) {
+    const want = rangeChanged;
+    rangeChanged = false;
+    if (!want || RM.matches || drawing || !ch.chartArea) return false;
+    const w = ch.chartArea.right - ch.chartArea.left;
+    let pts = 0;
+    for (const d of cfg.data.datasets) { const n = d.data.length; pts = Math.max(pts, n >= 4 * w ? 4 * w : n); }
+    const old = ch.getDatasetMeta(0).data.length;
+    return Math.max(pts, old) <= MORPH_MAX_POINTS;
   }
   const pulsePlugin = { id: 'pulse', afterLayout(ch) { placePulse(ch); } };
 
@@ -1442,8 +1458,21 @@
     if (chart) {
       chart.$cross = null;
       chart.data = cfg.data;
+      // 범위 전환 모핑: 이 호출에만 애니메이션을 켠다(옵션은 매번 새로 만들어지므로 다음 render 에는 남지 않는다).
+      // 끝나면 고리를 다시 배치한다.
+      const morph = morphOk(chart, cfg);
+      if (morph) {
+        const fin = () => { morphing = false; placePulse(chart); };
+        cfg.options.animation = { duration: MORPH_MS, easing: 'easeOutQuart', onComplete: fin };
+      }
       chart.options = cfg.options;
-      chart.update('none');
+      if (morph) {
+        morphing = true;
+        chart.update();
+      } else {
+        morphing = false;
+        chart.update('none');
+      }
     } else {
       chart = new Chart($('chart'), cfg);
     }
@@ -1958,14 +1987,16 @@
       document.body.classList.remove('dates-open');
       applyPreset(Number(b.dataset.years));
       updateUrl();
-      render();
+      rangeChanged = true;
+      try { render(); } finally { rangeChanged = false; }
     });
     for (const id of ['start', 'end']) {
       $(id).addEventListener('change', () => {
         state.preset = null;
         markPreset();
         updateUrl();
-        render();
+        rangeChanged = true;
+        try { render(); } finally { rangeChanged = false; }
       });
     }
     $('adjusted').addEventListener('change', () => {
