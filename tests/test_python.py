@@ -500,3 +500,34 @@ def test_load_fdr_drops_todays_bar_during_krx_session(monkeypatch):
     monkeypatch.setattr(data, "_now", lambda: pd.Timestamp("2026-12-04 16:05", tz="Asia/Seoul").tz_convert("UTC"))
     df, _ = data.load_fdr("005930")
     assert len(df) == 2
+
+
+def _spark_series(n_days=800):
+    days = list(range(20000, 20000 + n_days))
+    close = [100 + 30 * ((i * 37) % 17) / 17 + i * 0.05 for i in range(n_days)]
+    close[-1] = close[-1] * 0.8
+    return days, close
+
+
+def test_spark_points_length_and_last_matches_dd():
+    days, close = _spark_series()
+    pts = data.spark_points(days, close)
+    assert len(pts) == 52
+    dd = round(close[-1] / max(close) - 1, 6)
+    assert pts[-1] == round(dd, 4)
+
+
+def test_spark_points_all_non_positive():
+    days, close = _spark_series()
+    assert all(v <= 0 for v in data.spark_points(days, close))
+
+
+def test_spark_points_running_max():
+    assert data.spark_points([1, 2, 3], [100, 120, 90]) == [0.0, 0.0, -0.25]
+
+
+def test_spark_points_short_and_empty():
+    days = list(range(10))
+    assert len(data.spark_points(days, [1.0 + i for i in days])) == 10
+    assert data.spark_points([], []) == []
+    assert data.spark_points([1, 2], [float("nan"), 0]) == []

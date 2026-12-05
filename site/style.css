@@ -136,7 +136,7 @@ button, input { font: inherit; color: inherit; }
 }
 .watchlist { display: grid; gap: 0; }
 .watch {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 56px auto; align-items: center; gap: 10px;
   height: 32px; margin-bottom: 2px; padding: 0 8px; border-radius: var(--radius-control);
   color: var(--muted); text-decoration: none;
   transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
@@ -144,8 +144,11 @@ button, input { font: inherit; color: inherit; }
 .watch:hover { background: var(--active); color: var(--text); }
 .watch[aria-current="page"] { background: var(--raised); color: var(--text); font-weight: 500; box-shadow: inset 2px 0 0 var(--accent-color); }
 .watch .watch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.watch .watch-dd { flex: none; font-variant-numeric: tabular-nums; color: var(--faint); }
+.watch .watch-dd { min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; color: var(--faint); }
 .watch[aria-current="page"] .watch-dd { color: var(--text); }
+.watch .watch-spark { display: block; width: 56px; height: 16px; overflow: visible; }
+.watch .watch-spark path { stroke: var(--control); stroke-width: 1; stroke-linejoin: round; }
+.watch[aria-current="page"] .watch-spark path { stroke: var(--accent-color); }
 .watch[hidden] { display: none; }
 
 .sidebar-foot { margin-top: auto; padding: 24px 8px 0; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }

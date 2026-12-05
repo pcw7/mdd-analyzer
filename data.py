@@ -294,6 +294,25 @@ def quality_warnings(days: list[int], close: list[float], kind: str) -> list[str
     return out
 
 
+def spark_points(days: list[int], close: list[float], n: int = 52, window_days: int = 365) -> list[float]:
+    """사이드바 스파크라인용: 각 날의 '그날까지 최고가 대비 하락률'(분수, 0 이하)을 최근 window_days 일 안에서 n 개로 고르게 뽑는다."""
+    peak = 0.0
+    pts: list[tuple[int, float]] = []
+    for d, c in zip(days, close):
+        if c is None or not math.isfinite(c) or c <= 0:
+            continue
+        peak = max(peak, c)
+        pts.append((d, c / peak - 1))
+    if not pts:
+        return []
+    start = pts[-1][0] - window_days
+    vals = [v for d, v in pts if d >= start]
+    if len(vals) > n:
+        m = len(vals)
+        vals = [vals[round(i * (m - 1) / (n - 1))] for i in range(n)] if n > 1 else [vals[-1]]
+    return [round(v, 4) + 0.0 for v in vals]
+
+
 def payload(symbol: str, df: pd.DataFrame, meta: dict) -> dict:
     """사이트와 로컬 서버가 함께 쓰는 종목 가격 JSON."""
     close = df["Close"]

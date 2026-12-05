@@ -121,6 +121,8 @@ def _build_into(tickers: list[dict], out_dir: Path, sleep) -> dict:
                 # 종목 목록에 보여줄 요약: 전체 기간 최고가 대비 현재 하락률
                 "last_close": last_close,
                 "dd": round(last_close / max(p["close"]) - 1, 6),
+                # 사이드바 스파크라인: 최근 1년의 '고점 대비 하락률' 52점
+                "spark": data.spark_points(p["d"], p["close"]),
                 # 최근 데이터의 빠진 날·급변 경고 (없으면 빈 목록). 알림 스크립트가 새 경고만 골라 보낸다
                 "warnings": warnings,
             }

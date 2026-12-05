@@ -707,14 +707,11 @@
     const sr = view.series;
     const n = Math.min(365, sr.dd.length);
     const dds = sr.dd.slice(sr.dd.length - n);
-    const W = 240, H = 64, padT = 4, padB = 4, padX = 3;
-    const min = Math.min(-0.01, ...dds);
-    const xs = (i) => padX + (n > 1 ? (i / (n - 1)) * (W - 2 * padX) : 0);
-    const ys = (v) => padT + (v / min) * (H - padT - padB); // 0 → 위, min → 아래
-    const NS = 'http://www.w3.org/2000/svg';
-    const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
-    const pts = dds.map((v, i) => `${xs(i).toFixed(1)},${ys(v).toFixed(1)}`);
-    const line = `M${pts.join('L')}`;
+    const W = 240, H = 64;
+    const sp = sparkPath(dds, W, H, { padX: 3, padY: 4 });
+    const { xs, ys, d: line } = sp;
+    const NS = SVG_NS;
+    const mk = svgEl;
     const area = `${line}L${xs(n - 1).toFixed(1)},${ys(0).toFixed(1)}L${xs(0).toFixed(1)},${ys(0).toFixed(1)}Z`;
     const grad = mk('linearGradient', { id: 'spark-fill', x1: '0', y1: '0', x2: '0', y2: '1' });
     grad.append(mk('stop', { offset: '0', 'stop-color': 'var(--accent-color)', 'stop-opacity': '0.18' }), mk('stop', { offset: '1', 'stop-color': 'var(--accent-color)', 'stop-opacity': '0' }));
@@ -1692,10 +1689,30 @@
     return v == null ? '–' : pct(v);
   }
 
+  /* 하락률 배열 → SVG 경로. 0 이 위, 최솟값(최소 -0.01)이 아래. 반환: { d, xs, ys, min } */
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) { const e = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
+  function sparkPath(values, w, h, { padX = 0, padY = 0 } = {}) {
+    const n = values.length;
+    const min = Math.min(-0.01, ...values);
+    const xs = (i) => padX + (n > 1 ? (i / (n - 1)) * (w - 2 * padX) : 0);
+    const ys = (v) => padY + (v / min) * (h - 2 * padY);
+    const d = `M${values.map((v, i) => `${xs(i).toFixed(1)},${ys(v).toFixed(1)}`).join('L')}`;
+    return { d, xs, ys, min };
+  }
+  function miniSpark(values) {
+    const svg = svgEl('svg', { class: 'watch-spark', viewBox: '0 0 52 16', preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' });
+    if (Array.isArray(values) && values.length >= 2) {
+      svg.append(svgEl('path', { d: sparkPath(values, 52, 16, { padX: 0.5, padY: 1.5 }).d, fill: 'none', 'vector-effect': 'non-scaling-stroke' }));
+    }
+    return svg;
+  }
+
   function renderWatchlist() {
     $('watchlist').replaceChildren(...entries().map((e) =>
       el('a', { class: 'watch', href: `?q=${encodeURIComponent(e.code)}`, 'data-code': e.code, title: e.name || null },
         el('span', { class: 'watch-name', text: e.label || e.code }),
+        miniSpark(e.spark),
         el('span', { class: 'watch-dd', text: ddFor(e) }))));
     $('ticker-list').replaceChildren(...entries().map((e) =>
       el('option', { value: e.code, label: e.label || e.name || e.code })));
