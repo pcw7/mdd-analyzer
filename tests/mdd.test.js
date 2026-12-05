@@ -257,3 +257,32 @@ test('현재 순위: 동률은 같은 순위로 센다', () => {
   assert.equal(r.depth_rank, 1);
   assert.equal(r.length_rank, 1);
 });
+
+const ep2 = (depth, peak, trough, recovery) => ({
+  depth, peak_day: peak, trough_day: trough, recovery_day: recovery, recovered: recovery != null,
+  calendar_days: (recovery == null ? trough : recovery) - peak, total_days: 0,
+});
+
+test('하락장 통계: 회복·미회복이 섞인 구간', () => {
+  const eps = [ep2(-0.2, 0, 10, 40), ep2(-0.4, 100, 120, 130), ep2(-0.3, 200, 230, null), ep2(-0.05, 300, 305, 310)];
+  const s = MDD.episodeStats(eps, -0.10);
+  assert.equal(s.count, 3);
+  assert.ok(close(s.avg_depth, -0.3));
+  assert.ok(close(s.avg_decline_days, (10 + 20 + 30) / 3));
+  assert.ok(close(s.avg_recovery_days, (30 + 10) / 2));
+  assert.ok(close(s.avg_total_days, (40 + 30) / 2));
+  assert.equal(s.recovered_count, 2);
+});
+
+test('하락장 통계: 회복된 구간이 없으면 회복 평균은 null', () => {
+  const s = MDD.episodeStats([ep2(-0.2, 0, 10, null)], -0.10);
+  assert.equal(s.count, 1);
+  assert.equal(s.avg_recovery_days, null);
+  assert.equal(s.avg_total_days, null);
+  assert.equal(s.recovered_count, 0);
+});
+
+test('하락장 통계: 깊은 구간이 없으면 null', () => {
+  assert.equal(MDD.episodeStats([ep2(-0.05, 0, 3, 5)], -0.10), null);
+  assert.equal(MDD.episodeStats([], -0.10), null);
+});

@@ -734,6 +734,21 @@
     $('episodes-now').textContent = text;
   }
 
+  // 안내 문장 아래 통계 줄: 횟수 · 평균 깊이 · 평균 하락 기간 · 평균 회복 기간
+  function renderEpisodesStats(episodes) {
+    const box = $('episodes-stats');
+    const st = MDD.episodeStats(episodes, EPISODE_MIN_DEPTH);
+    box.hidden = !st;
+    if (!st) { box.replaceChildren(); return; }
+    const item = (label, value) => el('div', {}, el('span', { class: 'mini-label', text: label }), el('span', { class: 'mini-value', text: value }));
+    const days = (d) => (d == null ? '–' : span(Math.round(d)));
+    box.replaceChildren(
+      item('횟수', `${st.count}번`),
+      item('평균 깊이', pct(st.avg_depth)),
+      item('고점→저점 평균', days(st.avg_decline_days)),
+      item('저점→회복 평균', days(st.avg_recovery_days)));
+  }
+
   function renderEpisodes(view, ladderRows) {
     const all = view.episodes.filter((e) => e.depth <= EPISODE_MIN_DEPTH + 1e-12).reverse();
     const mdd = view.summary.mdd;
@@ -756,6 +771,7 @@
       : el('tr', { class: 'empty-row' }, el('td', { colspan: '4', text: '조회 기간에 10% 넘게 빠진 적이 없어요.' })));
     $('episodes').replaceChildren(head, body);
     renderEpisodesNow(view.episodes);
+    renderEpisodesStats(view.episodes);
 
     const more = $('episodes-more');
     more.hidden = all.length <= cap;

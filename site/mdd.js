@@ -229,6 +229,22 @@
     };
   }
 
+  // minDepth 이하로 깊은 구간들의 평균 통계. 구간이 없으면 null. 회복 평균은 회복된 구간만 센다
+  function episodeStats(episodes, minDepth) {
+    const deep = (episodes || []).filter((e) => e.depth <= minDepth + EPS);
+    if (!deep.length) return null;
+    const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+    const rec = deep.filter((e) => e.recovered);
+    return {
+      count: deep.length,
+      avg_depth: avg(deep.map((e) => e.depth)),
+      avg_decline_days: avg(deep.map((e) => e.trough_day - e.peak_day)),
+      avg_recovery_days: avg(rec.map((e) => e.recovery_day - e.trough_day)),
+      avg_total_days: avg(rec.map((e) => e.calendar_days)),
+      recovered_count: rec.length,
+    };
+  }
+
   function lowerBound(arr, x) {
     let lo = 0;
     let hi = arr.length;
@@ -261,6 +277,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats,
   };
 });
