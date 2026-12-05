@@ -952,6 +952,7 @@
         opts.onChange(null);
         args.changed = true;
       };
+      if (brush.active) { if (ch.$cross) { ch.$cross = null; args.changed = true; } return; }
       if (e.type === 'mouseout' || e.type === 'touchend' || e.type === 'touchcancel') { clear(); return; }
       if (e.type !== 'mousemove' && e.type !== 'touchstart' && e.type !== 'touchmove') return;
       const a = ch.chartArea;
@@ -1223,6 +1224,89 @@
     const old = ch.getDatasetMeta(0).data.length;
     return Math.max(pts, old) <= MORPH_MAX_POINTS;
   }
+
+  // 드래그 구간 선택: 마우스·펜만(터치는 스크롤·십자선 몫). 8px 넘게 가로로 움직이면 띠(.brush)가 따라오고,
+  // 놓으면 양 끝 픽셀 → x 값(일수×864e5) → 날짜로 바꿔 #start/#end 에 넣고 날짜 입력 change 와 같은 경로(onDateChange)를 탄다.
+  const brush = { active: false, down: false, x0: 0, x1: 0, id: null, moved: false, el: null, sub: '' };
+  function brushRange() {
+    const ch = chart;
+    const pts = ch.options.plugins.crosshair.pts;
+    const a = ch.chartArea;
+    const lo = clamp(Math.min(brush.x0, brush.x1), a.left, a.right);
+    const hi = clamp(Math.max(brush.x0, brush.x1), a.left, a.right);
+    const first = pts[0].x, last = pts[pts.length - 1].x;
+    const d0 = Math.round(clamp(ch.scales.x.getValueForPixel(lo), first, last) / 864e5);
+    const d1 = Math.round(clamp(ch.scales.x.getValueForPixel(hi), first, last) / 864e5);
+    let n = 0;
+    for (const p of pts) { if (p.x >= d0 * 864e5 && p.x <= d1 * 864e5) n++; }
+    return { lo, hi, d0, d1, n };
+  }
+  function brushEnd(apply) {
+    if (!brush.active && !brush.down) return;
+    const wasActive = brush.active;
+    let r = null;
+    if (wasActive && chart) r = brushRange();
+    brush.active = false; brush.down = false;
+    const cv = $('chart');
+    try { if (brush.id != null) cv.releasePointerCapture(brush.id); } catch (_) {}
+    brush.id = null;
+    if (brush.el) brush.el.hidden = true;
+    cv.style.cursor = '';
+    $('chart-sub').classList.remove('live');
+    if (wasActive) {
+      brush.moved = true; // 곧 따라오는 click 은 십자선·다른 동작으로 보내지 않는다
+      setTimeout(() => { brush.moved = false; }, 0);
+      $('chart-sub').textContent = brush.sub;
+    }
+    if (apply && r && r.d1 - r.d0 >= 7 && r.n >= 5) {
+      $('start').value = MDD.dayToISO(r.d0);
+      $('end').value = MDD.dayToISO(r.d1);
+      $('end').dispatchEvent(new Event('change'));
+    }
+  }
+  function setupBrush() {
+    const cv = $('chart');
+    const box = $('chart-box');
+    cv.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.button !== 0 || !chart) return;
+      const a = chart.chartArea;
+      const x = e.clientX - cv.getBoundingClientRect().left;
+      if (!a || x < a.left || x > a.right) return;
+      brush.down = true; brush.active = false; brush.x0 = brush.x1 = x; brush.id = e.pointerId;
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!brush.down || !chart) return;
+      const x = e.clientX - cv.getBoundingClientRect().left;
+      if (!brush.active) {
+        if (Math.abs(x - brush.x0) < 8) return;
+        brush.active = true;
+        brush.sub = $('chart-sub').classList.contains('live') ? '' : $('chart-sub').textContent;
+        if (!brush.sub) brush.sub = chart.options.plugins.crosshair.subText || '';
+        try { cv.setPointerCapture(brush.id); } catch (_) {}
+        cv.style.cursor = 'col-resize';
+        chart.$cross = null;
+        chart.options.plugins.crosshair.onChange(null);
+        if (!brush.el) { brush.el = el('div', { class: 'brush', 'aria-hidden': 'true' }); box.append(brush.el); }
+        $('chart-sub').classList.add('live');
+      }
+      brush.x1 = x;
+      const r = brushRange(), a = chart.chartArea;
+      brush.el.hidden = false;
+      brush.el.style.left = `${r.lo}px`;
+      brush.el.style.width = `${Math.max(0, r.hi - r.lo)}px`;
+      brush.el.style.top = `${a.top}px`;
+      brush.el.style.height = `${a.bottom - a.top}px`;
+      $('chart-sub').textContent = `${fmtDay(r.d0)} ~ ${fmtDay(r.d1)} · ${r.n.toLocaleString('ko-KR')}거래일`;
+    });
+    cv.addEventListener('pointerup', () => brushEnd(true));
+    cv.addEventListener('pointercancel', () => brushEnd(false));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') brushEnd(false); });
+    cv.addEventListener('click', (e) => { if (brush.moved) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    cv.addEventListener('dblclick', () => {
+      const b = $('presets').querySelector('button[data-years="0"]');
+      if (b) b.click();
+    });
+  }
   const pulsePlugin = { id: 'pulse', afterLayout(ch) { placePulse(ch); } };
 
   function renderChart(view, cur, thresholds, buy) {
@@ -1357,11 +1441,12 @@
           glow: { color: glowColor(c.glow) },
           overlay: { lines, notes, colors: c },
           crosshair: {
-            pts, cmpPts, colors: c,
+            pts, cmpPts, colors: c, subText,
             fmtY: (p) => (priceMode ? money(p.c, cur) : pct(p.d / 100)),
             fmtYc: (p) => pct(p.d / 100),
             onChange: (p, q) => {
               linkRows(p ? p.x / 864e5 : null);
+              $('chart-sub').classList.toggle('live', !!p);
               $('chart-sub').textContent = p
                 ? `${fmtDay(Math.round(p.x / 864e5))} · ${pct(p.d / 100)} · ${money(p.c, cur)}${q ? ` · ${state.cmp.raw.symbol} ${pct(q.d / 100)}` : ''}`
                 : subText;
@@ -2008,6 +2093,13 @@
       if (e.key === 'Escape' && document.body.classList.contains('sheet-open')) openSheet(false);
     });
 
+    function onDateChange() {
+      state.preset = null;
+      markPreset();
+      updateUrl();
+      rangeChanged = true;
+      try { render(); } finally { rangeChanged = false; }
+    }
     $('presets').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -2026,14 +2118,9 @@
       try { render(); } finally { rangeChanged = false; }
     });
     for (const id of ['start', 'end']) {
-      $(id).addEventListener('change', () => {
-        state.preset = null;
-        markPreset();
-        updateUrl();
-        rangeChanged = true;
-        try { render(); } finally { rangeChanged = false; }
-      });
+      $(id).addEventListener('change', onDateChange);
     }
+    setupBrush();
     $('adjusted').addEventListener('change', () => {
       updateUrl();
       render();
