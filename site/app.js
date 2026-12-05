@@ -281,13 +281,19 @@
         const done = () => { document.body.classList.remove('loading', 'vt'); $('result').removeAttribute('aria-busy'); };
         document.body.classList.add('vt');
         let t;
+        const paint = () => { cancelDraw(); drawing = true; try { render(); } finally { drawing = false; } };
         try {
-          t = document.startViewTransition(() => { render(); done(); });
-        } catch { render(); return true; }
+          t = document.startViewTransition(() => { paint(); done(); });
+        } catch { paint(); playDraw(); return true; }
         deferredDone = true;
         t.finished.then(done, done);
+        // 크로스페이드(200ms)가 끝난 뒤에 그려짐 시작 → 두 모션이 순차. 그 사이 선은 숨긴 상태로 대기
+        t.finished.then(playDraw, playDraw);
       } else {
-        render();
+        cancelDraw();
+        drawing = true;
+        try { render(); } finally { drawing = false; }
+        playDraw();
         if (!hadPrev) introPending = true;
       }
       return true;
@@ -719,7 +725,7 @@
       mk('defs', {}),
       mk('line', { x1: '0', x2: String(W), y1: ys(0).toFixed(1), y2: ys(0).toFixed(1), class: 'spark-zero', 'vector-effect': 'non-scaling-stroke' }),
       mk('path', { d: area, fill: 'url(#spark-fill)' }),
-      mk('path', { d: line, class: 'spark-line', fill: 'none', 'vector-effect': 'non-scaling-stroke' }),
+      mk('path', { d: line, class: 'spark-line', fill: 'none', 'vector-effect': 'non-scaling-stroke', pathLength: '1', 'stroke-dasharray': '1' }),
     );
     $('hero-spark').firstChild.append(grad);
     const box = $('hero-spark-box').querySelector('.spark-wrap');
@@ -728,6 +734,10 @@
     dotEl.style.left = `${(xs(n - 1) / W) * 100}%`;
     dotEl.style.top = `${(ys(dds[n - 1]) / H) * 100}%`;
     box.append(dotEl);
+    if (drawing) {
+      const kids = $('hero-spark').children; // defs, zero, area, line
+      drawHeroSpark(kids[3], kids[2], dotEl);
+    }
   }
 
   function renderKpis(s, cur) {
@@ -1138,18 +1148,38 @@
     }
   }
 
-  // 첫 로드 reveal: 처음 한 번만 surface 색 덮개가 오른쪽으로 접히며 차트가 왼쪽부터 드러난다
-  let revealed = false;
+  // 그려짐: load() 경로에서만 drawing=true 로 render() 를 부른다. 각 요소는 일시정지된 애니메이션을 등록해 두고
+  // (숨김 상태로 대기), 크로스페이드가 끝난 뒤 playDraw() 가 한꺼번에 재생한다. 범위·통화·테마 변경은 해당 없음.
+  const DRAW_MS = 500;
+  const DRAW_EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+  let drawing = false;
+  let drawAnims = [];
+  function queueDraw(node, frames, opts) {
+    const a = node.animate(frames, { fill: 'both', easing: DRAW_EASE, ...opts });
+    a.pause();
+    drawAnims.push(a);
+    return a;
+  }
+  function playDraw() { const list = drawAnims; for (const a of list) if (a.playState === 'paused') a.play(); }
+  function cancelDraw() { for (const a of drawAnims) a.cancel(); drawAnims = []; }
+
+  // 차트: surface 색 덮개가 오른쪽으로 접히며 선이 왼쪽부터 드러난다 (캔버스는 다시 그리지 않음)
   function revealChart(box) {
     if (RM.matches) return;
+    box.querySelectorAll('.chart-reveal').forEach((c) => c.remove());
     const cover = el('div', { class: 'chart-reveal' });
     box.append(cover);
-    const done = () => cover.remove();
-    const anim = cover.animate(
-      [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }],
-      { duration: 450, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'forwards' });
-    anim.onfinish = done;
-    anim.oncancel = done;
+    const a = queueDraw(cover, [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: DRAW_MS });
+    a.onfinish = () => cover.remove();
+    a.oncancel = () => cover.remove();
+  }
+
+  // 히어로 스파크라인: 선 0→500ms 그려짐, 면은 350ms 부터 200ms 페이드, 끝점은 500ms 에 150ms 팝
+  function drawHeroSpark(lineEl, areaEl, dotEl) {
+    if (RM.matches) return;
+    queueDraw(lineEl, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: DRAW_MS });
+    queueDraw(areaEl, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: DRAW_MS - 150, easing: 'linear' });
+    queueDraw(dotEl, [{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 150, delay: DRAW_MS, easing: 'ease-out' });
   }
 
   function renderChart(view, cur, thresholds, buy) {
@@ -1388,7 +1418,7 @@
     } else {
       chart = new Chart($('chart'), cfg);
     }
-    if (!revealed) { revealed = true; revealChart(box); }
+    if (drawing) revealChart(box);
   }
 
   /* ---------- 표 ---------- */
@@ -1703,17 +1733,25 @@
   function miniSpark(values) {
     const svg = svgEl('svg', { class: 'watch-spark', viewBox: '0 0 52 16', preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' });
     if (Array.isArray(values) && values.length >= 2) {
-      svg.append(svgEl('path', { d: sparkPath(values, 52, 16, { padX: 0.5, padY: 1.5 }).d, fill: 'none', 'vector-effect': 'non-scaling-stroke' }));
+      svg.append(svgEl('path', { d: sparkPath(values, 52, 16, { padX: 0.5, padY: 1.5 }).d, fill: 'none', 'vector-effect': 'non-scaling-stroke', pathLength: '1' }));
     }
     return svg;
   }
 
+  let watchIntro = true; // 목록을 처음 그릴 때만 미니 선이 순차 등장
   function renderWatchlist() {
-    $('watchlist').replaceChildren(...entries().map((e) =>
-      el('a', { class: 'watch', href: `?q=${encodeURIComponent(e.code)}`, 'data-code': e.code, title: e.name || null },
+    const list = entries();
+    const intro = watchIntro && !RM.matches && list.length > 0;
+    if (list.length > 0) watchIntro = false;
+    $('watchlist').replaceChildren(...list.map((e, i) => {
+      const a = el('a', { class: 'watch', href: `?q=${encodeURIComponent(e.code)}`, 'data-code': e.code, title: e.name || null },
         el('span', { class: 'watch-name', text: e.label || e.code }),
         miniSpark(e.spark),
-        el('span', { class: 'watch-dd', text: ddFor(e) }))));
+        el('span', { class: 'watch-dd', text: ddFor(e) }));
+      if (intro && i < 40) { a.classList.add('watch--in'); a.style.setProperty('--i', i); }
+      return a;
+    }));
+    if (intro) setTimeout(() => $('watchlist').querySelectorAll('.watch--in').forEach((a) => a.classList.remove('watch--in')), 40 * 40 + 300);
     $('ticker-list').replaceChildren(...entries().map((e) =>
       el('option', { value: e.code, label: e.label || e.name || e.code })));
     filterWatchlist();
