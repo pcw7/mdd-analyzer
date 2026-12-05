@@ -201,6 +201,15 @@
     return entries().find((e) => [e.code, e.symbol, e.label, e.name].some((v) => v && norm(v) === q)) || null;
   }
 
+  // 야후에서 못 받아 지난 배포 데이터를 유지한 종목이면 그 사실을 알린다 (index 의 stale_since = 처음 못 받은 날의 배포 날짜)
+  function staleNote(raw) {
+    const entry = findEntry(raw.code);
+    if (!entry || !entry.stale_since) return null;
+    const { days } = MDD.dataAge(entry.stale_since, Date.now(), 0);
+    const ago = days == null ? '' : ` (${Math.max(1, Math.round(days))}일 전)`;
+    return `⚠ 야후에서 새 데이터를 받지 못해 ${entry.stale_since.replaceAll('-', '.')} 배포 데이터예요${ago}`;
+  }
+
   async function getPrices(query) {
     if (MODE === 'api') {
       const prices = await cached(`p:${norm(query)}`, () => getJSON(`api/prices?q=${encodeURIComponent(query)}`));
@@ -591,6 +600,7 @@
     $('symbol-meta').textContent = [
       title !== raw.name ? raw.name : null,
       `${fmtDay(s.first_day)} ~ ${fmtDay(s.last_day)} · ${int(s.days)}거래일`,
+      staleNote(raw),
     ].filter(Boolean).join(' · ');
     renderShare();
 

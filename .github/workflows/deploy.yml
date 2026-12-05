@@ -128,3 +128,27 @@ jobs:
         run: |
           owner="${GITHUB_REPOSITORY%/*}"; repo="${GITHUB_REPOSITORY#*/}"
           node scripts/alerts.js --prev prev/index.json --site "https://$owner.github.io/$repo/"
+
+  notify-failure:
+    # 빌드(테스트·데이터)나 배포가 실패하면 텔레그램으로 알린다. 종목 하나가 안 받아지는 건 build_data.py 가 지난 배포 데이터로
+    # 메우므로 여기까지 오는 건 큰 문제다(야후 전체 장애, 테스트 실패, Pages 장애, 지난 배포에도 없던 새 종목 실패).
+    # 시크릿이 없으면 로그에만 남긴다.
+    needs: [build, deploy]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 갱신 실패 알림 (텔레그램)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          STAGE: ${{ needs.build.result == 'failure' && '빌드(테스트·가격 데이터)' || '배포' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          text="🚨 MDD 분석기: 오늘 사이트 갱신에 실패했어요 — $STAGE 단계. 이전 사이트가 그대로 보입니다.
+          $RUN_URL"
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "$text"; echo "(TELEGRAM_BOT_TOKEN·TELEGRAM_CHAT_ID가 없어 보내지 않았어요)"; exit 0
+          fi
+          curl -fsS -o /dev/null --max-time 15 --retry 2 "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
+            --form-string "chat_id=$TELEGRAM_CHAT_ID" --form-string "text=$text" --form-string "disable_web_page_preview=true"

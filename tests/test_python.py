@@ -321,12 +321,13 @@ def test_build_records_processing_error_and_continues(monkeypatch, tmp_path):
 
 
 def test_main_exit_code_is_1_when_any_ticker_fails(monkeypatch, capsys):
-    monkeypatch.setattr(build_data, "build", lambda tickers: {"ok": 14, "failures": [("GCW00", "없음")]})
+    monkeypatch.setattr(build_data, "build", lambda tickers, **kw: {"ok": 14, "failures": [("GCW00", "없음")]})
     assert build_data.main() == 1
     assert "GCW00" in capsys.readouterr().out
 
-    monkeypatch.setattr(build_data, "build", lambda tickers: {"ok": 15, "failures": []})
-    assert build_data.main() == 0
+    monkeypatch.setattr(build_data, "build", lambda tickers, **kw: {"ok": 15, "failures": [], "kept": ["QQQ"]})
+    assert build_data.main() == 0  # 지난 배포 데이터로 유지한 종목은 실패가 아니다
+    assert "QQQ" in capsys.readouterr().out
 
 
 def test_with_retry_backs_off_and_gives_up(monkeypatch):
@@ -534,3 +535,61 @@ def test_spark_points_short_and_empty():
     assert len(data.spark_points(days, [1.0 + i for i in days])) == 10
     assert data.spark_points([], []) == []
     assert data.spark_points([1, 2], [float("nan"), 0]) == []
+
+
+def test_build_keeps_live_data_for_a_failed_ticker(monkeypatch, tmp_path):
+    good = ("QQQ", frame([1.0, 2.0]), {"currency": "USD"})
+
+    def load(code):
+        if code == "QQQ":
+            return good
+        raise data.NotFound("상장폐지")
+
+    monkeypatch.setattr(data, "load", load)
+    monkeypatch.setattr(data, "load_fx", lambda cur: pd.Series([1300.0], index=pd.to_datetime(["2010-01-01"])))
+    live_files = {
+        "index.json": json.dumps({
+            "generated_at": "2026-12-01T22:30:00+00:00",
+            "tickers": [{"code": "GCW00", "label": "옛 이름", "symbol": "GC=F", "file": "GC_F.json", "currency": "USD",
+                         "dd": -0.1, "warnings": ["최근 거래일 1일 빠짐"]}],
+        }).encode(),
+        "GC_F.json": b'{"d":[1,2],"close":[1.0,2.0]}',
+    }
+    asked = []
+
+    def live(rel):
+        asked.append(rel)
+        return live_files.get(rel)
+
+    tickers = [{"code": "QQQ"}, {"code": "GCW00", "label": "금", "levels": [10, 20, 30]}, {"code": "NEW"}]
+    result = build_data.build(tickers, out_dir=tmp_path / "data", sleep=lambda s: None, live=live)
+
+    assert result["ok"] == 2 and result["kept"] == ["GCW00"]
+    assert [c for c, _ in result["failures"]] == ["NEW"]  # 지난 배포에도 없던 종목은 실패로 남는다
+    assert (tmp_path / "data" / "GC_F.json").read_bytes() == live_files["GC_F.json"]
+    index = json.loads((tmp_path / "data" / "index.json").read_text(encoding="utf-8"))
+    assert [t["code"] for t in index["tickers"]] == ["QQQ", "GCW00"]  # 순서는 tickers.json 그대로
+    kept = index["tickers"][1]
+    assert kept["stale_since"] == "2026-12-01" and kept["label"] == "금" and kept["levels"] == [-10.0, -20.0, -30.0]
+    assert kept["warnings"] == ["최근 거래일 1일 빠짐", "야후에서 받지 못해 2026-12-01 배포 데이터를 유지했어요 (상장폐지)"]
+    assert asked.count("index.json") == 1  # 라이브 index 는 한 번만 받는다
+    assert "stale_since" not in index["tickers"][0]
+
+
+def test_build_recover_keeps_first_stale_date(monkeypatch, tmp_path):
+    monkeypatch.setattr(data, "load", lambda code: (_ for _ in ()).throw(data.NotFound("없음")))
+    note = "야후에서 받지 못해 2026-12-01 배포 데이터를 유지했어요 (없음)"
+    live_files = {
+        "index.json": json.dumps({"generated_at": "2026-12-03T22:30:00+00:00", "tickers": [
+            {"code": "X", "symbol": "X", "file": "X.json", "currency": "KRW", "stale_since": "2026-12-01", "warnings": [note]}]}).encode(),
+        "X.json": b'{"d":[1],"close":[1.0]}',
+    }
+    result = build_data.build([{"code": "X"}], out_dir=tmp_path / "data", sleep=lambda s: None, live=live_files.get)
+    entry = json.loads((tmp_path / "data" / "index.json").read_text(encoding="utf-8"))["tickers"][0]
+    assert result["kept"] == ["X"] and result["failures"] == []
+    assert entry["stale_since"] == "2026-12-01"  # 처음 못 받은 날을 유지
+    assert entry["warnings"] == [note]  # 같은 문장이라 알림은 다시 가지 않는다
+
+    # 라이브 사이트가 없으면(첫 배포) 그대로 실패
+    result = build_data.build([{"code": "X"}], out_dir=tmp_path / "data2", sleep=lambda s: None, live=lambda rel: None)
+    assert result["ok"] == 0 and [c for c, _ in result["failures"]] == ["X"]

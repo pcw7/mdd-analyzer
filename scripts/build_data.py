@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import time
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -27,6 +28,7 @@ SITE_URL = os.environ.get("SITE_URL") or "https://pcw7.github.io/mdd-analyzer/"
 TICKERS_FILE = ROOT / "tickers.json"
 OUT_DIR = ROOT / "site" / "data"
 RETRIES = 3  # 야후가 잠시 막으면(429) 몇 초 뒤 다시 시도한다: 5초 → 10초 → 20초
+STALE_PREFIX = "야후에서 받지 못해"  # 지난 배포 데이터를 유지한 종목의 경고 문장 머리. 알림은 새 문장만 보내므로 하루 한 번만 간다
 
 
 def custom_levels(raw):
@@ -67,16 +69,74 @@ def with_retry(fn, label: str, sleep=time.sleep):
             sleep(5 * 2**attempt)
 
 
-def build(tickers: list[dict], out_dir: Path = OUT_DIR, sleep=time.sleep) -> dict:
-    """종목 데이터를 받아 out_dir에 쓴다. 돌려주는 값: {"ok": 성공 수, "failures": [(코드, 이유), ...]}
+def fetch_live(rel: str, timeout: float = 15.0):
+    """라이브 사이트의 data/<rel> 을 받아 bytes 로 돌려준다. 못 받으면 None (빌드는 계속한다)."""
+    url = SITE_URL.rstrip("/") + "/data/" + rel
+    try:
+        req = urllib.request.Request(url, headers={"cache-control": "no-cache", "user-agent": "mdd-analyzer-build"})
+        with urllib.request.urlopen(req, timeout=timeout) as res:
+            return res.read()
+    except Exception as exc:
+        print(f"  라이브 {rel} 받기 실패: {exc}")
+        return None
+
+
+def _recover(code: str, item: dict, why: str, out_dir: Path, live, cache: dict):
+    """야후에서 못 받은 종목은 라이브 사이트의 지난 배포 JSON 을 그대로 가져와 유지한다.
+
+    index 항목에 stale_since(처음 못 받은 날의 배포 날짜)와 경고 문장을 넣어 화면과 알림이 알 수 있게 한다.
+    live 가 없거나(테스트·첫 배포) 지난 배포에 그 종목이 없으면 None → 실패로 남긴다.
+    """
+    if live is None:
+        return None
+    if "index" not in cache:  # 라이브 index 는 한 번만 받는다 (못 받았으면 None 을 기억해 되묻지 않는다)
+        blob = live("index.json")
+        try:
+            cache["index"] = json.loads(blob) if blob else None
+        except ValueError:
+            cache["index"] = None
+    index = cache["index"]
+    if not index:
+        return None
+    prev = next((t for t in index.get("tickers", []) if t.get("code") == code), None)
+    if not prev or not prev.get("file"):
+        return None
+    blob = live(prev["file"])
+    if not blob:
+        return None
+    try:
+        json.loads(blob)  # 깨진 파일은 쓰지 않는다
+    except ValueError:
+        return None
+    path = out_dir / prev["file"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(blob)
+    since = str(prev.get("stale_since") or index.get("generated_at") or "")[:10]
+    reason = re.sub(r"\s+", " ", why).strip()[:60]
+    entry = dict(prev)
+    entry.update(
+        {
+            "label": item.get("label") or None,  # 이름·기준은 지금 tickers.json 을 따른다
+            "levels": custom_levels(item.get("levels")),
+            "stale_since": since,
+            "warnings": [w for w in prev.get("warnings") or [] if not w.startswith(STALE_PREFIX)]
+            + [f"{STALE_PREFIX} {since} 배포 데이터를 유지했어요 ({reason})"],
+        }
+    )
+    return entry
+
+
+def build(tickers: list[dict], out_dir: Path = OUT_DIR, sleep=time.sleep, live=None) -> dict:
+    """종목 데이터를 받아 out_dir에 쓴다. 돌려주는 값: {"ok": 저장 수, "failures": [(코드, 이유), ...], "kept": [코드, ...]}
 
     새 파일은 임시 폴더에 만들고 끝에 한 번에 바꿔 넣는다. 중간에 멈춰도 지난번 데이터가 남아 있게.
+    live(rel) 가 있으면 못 받은 종목은 지난 배포의 JSON 을 그 함수로 받아 유지한다(kept). 없으면 실패로 남긴다.
     """
     tmp_dir = out_dir.with_name(out_dir.name + ".tmp")
     if tmp_dir.exists():
         shutil.rmtree(tmp_dir)
     tmp_dir.mkdir(parents=True)
-    result = _build_into(tickers, tmp_dir, sleep)
+    result = _build_into(tickers, tmp_dir, sleep, live)
     if result["ok"]:
         if out_dir.exists():
             shutil.rmtree(out_dir)
@@ -92,12 +152,14 @@ def build(tickers: list[dict], out_dir: Path = OUT_DIR, sleep=time.sleep) -> dic
     return result
 
 
-def _build_into(tickers: list[dict], out_dir: Path, sleep) -> dict:
+def _build_into(tickers: list[dict], out_dir: Path, sleep, live=None) -> dict:
 
     entries: list[dict] = []
     failures: list[tuple[str, str]] = []
+    kept: list[str] = []
     currencies: set[str] = set()
     seen: set[str] = set()
+    cache: dict = {}
 
     for item in tickers:
         code = str(item["code"]).strip()
@@ -115,8 +177,17 @@ def _build_into(tickers: list[dict], out_dir: Path, sleep) -> dict:
             for w in warnings:
                 print(f"⚠ {code}: {w}")
         except Exception as exc:
-            failures.append((code, str(exc)))
-            print(f"✗ {code}: {exc}")
+            entry = _recover(code, item, str(exc), out_dir, live, cache)
+            if entry is None:
+                failures.append((code, str(exc)))
+                print(f"✗ {code}: {exc}")
+                continue
+            seen.add(entry.get("symbol"))
+            entries.append(entry)
+            kept.append(code)
+            if entry.get("currency") and entry["currency"] != "KRW":
+                currencies.add(entry["currency"])
+            print(f"↺ {code}: {exc} → {entry['stale_since']} 배포 데이터를 유지")
             continue
         entries.append(
             {
@@ -168,18 +239,21 @@ def _build_into(tickers: list[dict], out_dir: Path, sleep) -> dict:
             "fx": fx_files,
         },
     )
-    return {"ok": len(entries), "failures": failures}
+    return {"ok": len(entries), "failures": failures, "kept": kept}
 
 
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     tickers = json.loads(TICKERS_FILE.read_text(encoding="utf-8"))
-    result = build(tickers)
+    result = build(tickers, live=fetch_live)
     print(f"\n완료: {result['ok']}개 종목 저장 → {OUT_DIR}")
+    kept = result.get("kept") or []
+    if kept:
+        print(f"지난 배포 데이터 유지 {len(kept)}건: " + ", ".join(kept))
     if result["failures"]:
-        # 하나라도 실패하면 1을 돌려준다. 배포 워크플로는 여기서 멈추고 이전 사이트를 그대로 둔다.
-        # (일부만 빠진 사이트를 올리는 것보다 하루 늦은 사이트가 낫고, 실패 알림 메일로 바로 알 수 있다.)
+        # 지난 배포에서도 가져올 수 없는 종목(새 종목, 라이브 사이트 없음)이 실패하면 1을 돌려준다. 배포 워크플로는 여기서 멈추고
+        # 이전 사이트를 그대로 둔 채 notify-failure job 이 텔레그램으로 알린다. (일부만 빠진 사이트보다 하루 늦은 사이트가 낫다.)
         print(f"실패 {len(result['failures'])}건: " + ", ".join(f"{code} ({why})" for code, why in result["failures"]))
         return 1
     return 0
