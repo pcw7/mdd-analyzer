@@ -182,7 +182,9 @@
         ath: close[athI],
         ath_day: days[athI],
         current_dd: currentDd,
+        recover_needed: recoverNeeded(currentDd),
         mdd: dd[mddI],
+        mdd_recover_needed: recoverNeeded(dd[mddI]),
         mdd_day: days[mddI],
         mdd_peak_day: mddPeakDay,
         avg_dd: sum / n,
@@ -203,6 +205,13 @@
     if (startDay != null) lo = lowerBound(days, startDay);
     if (endDay != null) hi = lowerBound(days, endDay + 1);
     return { days: days.slice(lo, hi), values: values.slice(lo, hi) };
+  }
+
+  // 하락률(-0.5)에서 고점까지 되돌아가는 데 필요한 수익률(1.0 = +100%). 하락이 없거나 값이 없으면 0
+  function recoverNeeded(dd) {
+    if (dd == null || !Number.isFinite(dd) || dd >= 0) return 0;
+    if (dd <= -1) return Infinity;
+    return 1 / (1 + dd) - 1;
   }
 
   function lowerBound(arr, x) {
@@ -237,6 +246,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine,
+    analyze, slice, toKrw, buyLine, recoverNeeded,
   };
 });

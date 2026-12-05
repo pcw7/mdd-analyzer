@@ -213,3 +213,18 @@ test('고점 날짜는 그 가격을 마지막으로 찍은 날: 요약의 최�
   assert.equal(up.mdd, 0);
   assert.equal(up.mdd_peak_day, 1);
 });
+
+test('회복 필요 수익률: -50%는 +100%, -75%는 +300%, 하락이 없으면 0', () => {
+  assert.ok(close(MDD.recoverNeeded(-0.5), 1.0));
+  assert.ok(close(MDD.recoverNeeded(-0.75), 3.0));
+  assert.equal(MDD.recoverNeeded(0), 0);
+  assert.equal(MDD.recoverNeeded(null), 0);
+  assert.equal(MDD.recoverNeeded(0.2), 0);
+});
+
+test('analyze 요약에 회복 필요 수익률이 들어간다', () => {
+  const days = weekdays('2024-01-01', 3);
+  const r = MDD.analyze(days, [100, 50, 80]);
+  assert.ok(close(r.summary.mdd_recover_needed, 1.0));
+  assert.ok(close(r.summary.recover_needed, 1 / 0.8 - 1));
+});

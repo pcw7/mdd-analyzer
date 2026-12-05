@@ -387,12 +387,17 @@
       sub ? el('div', { class: 'kpi-sub', text: sub }) : null);
   }
 
+  // 회복에 필요한 수익률 문구: +13.0%, 1,000%를 넘으면 소수 없이
+  function recoverText(v) {
+    return Number.isFinite(v) ? signedPct(v, v >= 10 ? 0 : 1) : '–';
+  }
+
   function renderKpis(s, cur) {
     const longest = s.longest;
     $('kpis').replaceChildren(
-      kpi('고점 대비 현재', pct(s.current_dd), `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}`, { lead: true }),
+      kpi('고점 대비 현재', pct(s.current_dd), `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}${s.recover_needed > 0 ? ` · 회복까지 ${recoverText(s.recover_needed)}` : ''}`, { lead: true }),
       kpi('현재가', money(s.last_close, cur), `${fmtDay(s.last_day)} 종가`, { money: true }),
-      kpi('최대 하락', pct(s.mdd), `${fmtDay(s.mdd_peak_day)} → ${fmtDay(s.mdd_day)}`),
+      kpi('최대 하락', pct(s.mdd), `${fmtDay(s.mdd_peak_day)} → ${fmtDay(s.mdd_day)}${s.mdd_recover_needed > 0 ? ` · 회복에 ${recoverText(s.mdd_recover_needed)}` : ''}`),
       kpi('평균 하락률', pct(s.avg_dd), '매일의 고점 대비 하락률 평균'),
       longest
         ? kpi('최장 하락 기간', spanNode(longest.calendar_days),
