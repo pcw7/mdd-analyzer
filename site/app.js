@@ -785,6 +785,20 @@
     }
   }
 
+  // 첫 로드 reveal: 처음 한 번만 surface 색 덮개가 오른쪽으로 접히며 차트가 왼쪽부터 드러난다
+  let revealed = false;
+  function revealChart(box) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cover = el('div', { class: 'chart-reveal' });
+    box.append(cover);
+    const done = () => cover.remove();
+    const anim = cover.animate(
+      [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }],
+      { duration: 450, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'forwards' });
+    anim.onfinish = done;
+    anim.oncancel = done;
+  }
+
   function renderChart(view, cur, thresholds, buy) {
     const cmpData = state.chartMode === 'dd' ? getCompareData(view) : null;
     const main = cmpData ? cmpData.main : view; // 비교 중에는 두 종목이 함께 있는 기간으로 다시 분석한 값
@@ -859,8 +873,7 @@
     Chart.defaults.font.family = c.font;
     Chart.defaults.font.size = 12;
 
-    if (chart) chart.destroy();
-    chart = new Chart($('chart'), {
+    const cfg = {
       type: 'line',
       data: {
         datasets: [{
@@ -1001,7 +1014,17 @@
         },
       },
       plugins: [overlayPlugin, crosshairPlugin],
-    });
+    };
+    // 인스턴스를 유지하고 data·options 만 바꿔 한 프레임도 비지 않게 갱신한다(없을 때만 새로 만든다)
+    if (chart) {
+      chart.$cross = null;
+      chart.data = cfg.data;
+      chart.options = cfg.options;
+      chart.update('none');
+    } else {
+      chart = new Chart($('chart'), cfg);
+    }
+    if (!revealed) { revealed = true; revealChart(box); }
   }
 
   /* ---------- 표 ---------- */
