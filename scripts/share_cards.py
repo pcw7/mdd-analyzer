@@ -20,7 +20,8 @@ except ImportError:  # Pillow 가 없으면 PNG 만 건너뛴다
     Image = ImageDraw = ImageFont = None
 
 CARD_W, CARD_H = 1200, 630
-BG, FG, MUTED, DOWN = (17, 24, 39), (243, 244, 246), (156, 163, 175), (248, 113, 113)
+# 사이트의 다크 토큰과 맞춘다: ground #171719, text #f2f2f3, muted #b3b3bb, 큰 숫자는 차트 파랑 chart-1 #5b93e6
+BG, FG, MUTED, DOWN = (23, 23, 25), (242, 242, 243), (179, 179, 187), (91, 147, 230)
 FONT_CANDIDATES = [
     "C:/Windows/Fonts/malgunbd.ttf",
     "C:/Windows/Fonts/malgun.ttf",
