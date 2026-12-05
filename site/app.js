@@ -842,9 +842,10 @@
       { name: '저점매수', level: buy ? buy.level / 100 : null, share: shares[3] },
     ];
     const p = MDD.todayPlan(view.summary.current_dd, levels, budget);
-    const nextText = p.next ? `${p.next.name} ${pct(p.next.level, 0)}까지 ${pct(-p.gap)} 더` : '';
+    // 3차 1단계-3: 상태별 한 문장, 폰 2줄(약 40자) 안. "더" 로 끝내지 않고 무엇이 더인지 말한다
+    const nextText = p.next ? `${p.next.name}(${pct(p.next.level, 0)})까지 ${pct(-p.gap)} 더 빠져야 해요` : '';
     if (!p.reached.length) {
-      if (nextText) box.append(atPeak ? '최고가예요 · ' : '아직 매수 구간이 아니에요 · ', nextText);
+      box.append(atPeak ? '지금이 최고가예요' : '아직 매수 구간이 아니에요', nextText ? ` · ${nextText}` : '');
       return;
     }
     const names = fillNames(p.reached);
@@ -854,7 +855,7 @@
       box.append(`${names} 도달 · 비중 합이 100%를 넘어 계획을 계산할 수 없어요`);
     } else if (p.amount != null && p.share > 0) {
       const all = p.remaining < 0.5;
-      box.append(`계획대로면 ${names} 몫 ${shareText} · `, el('strong', { text: `${money(p.amount, cur)} ${all ? '전액 매수' : '매수'}` }), all ? '' : `, 현금 ${money(p.remaining, cur)} 남음`);
+      box.append(`계획대로면 ${names} 몫 ${shareText} · `, el('strong', { text: `${money(p.amount, cur)} ${all ? '전액 매수' : '매수'}` }), all ? '' : ` · 현금 ${money(p.remaining, cur)} 남아요`);
     } else if (p.share > 0) {
       box.append(`${names} 도달 · 계획대로면 ${shareText} 매수`);
     } else {
