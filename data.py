@@ -70,6 +70,8 @@ def fx_symbol(currency: str) -> str | None:
 # 마감 뒤 이 시간까지는 그날 종가가 아직 확정되지 않은 것으로 본다
 # (야후는 코스피 마감을 15:00으로 적지만 실제 종가는 15:30에 나온다)
 SETTLE_MARGIN = pd.Timedelta(minutes=30)
+# 한국거래소 정규장 마감 시각 (FDR 예비 경로는 세션 정보가 없어 이 값으로 판단한다)
+KRX_CLOSE = pd.Timedelta(hours=15, minutes=30)
 # 마지막 거래가 이보다 오래됐으면 지금은 거래 중이 아닌 것으로 본다
 # (선물·환율은 야후가 정규장을 00:00~23:59로 적어서, 실제 마감 여부는 거래가 멈췄는지로 판단한다)
 QUIET_AFTER = pd.Timedelta(minutes=15)
@@ -151,6 +153,70 @@ def _download(symbol: str) -> tuple[pd.DataFrame | None, dict]:
     return df, meta
 
 
+def load_fdr(code: str) -> tuple[pd.DataFrame, dict] | None:
+    """야후가 국내 종목을 못 받을 때의 예비 경로: FinanceDataReader(네이버 금융).
+
+    선택 의존성이라 라이브러리가 없거나 받기에 실패하거나 결과가 비면 None을 돌려준다.
+    FDR 종가는 액면분할이 반영된 값이고 배당은 반영되지 않으므로, 야후의 Close와 같은 성격이다.
+    그래서 Adj Close도 Close와 같게 둔다. (한 번에 최근 약 3000거래일까지만 준다.)
+    """
+    try:
+        import FinanceDataReader as fdr
+    except ImportError:
+        return None
+    try:
+        raw = fdr.DataReader(code)
+    except Exception as exc:  # 네트워크·사이트 변경 등 무엇이든 예비 경로는 조용히 포기한다
+        logging.getLogger(__name__).warning("FDR 조회 실패 %s: %r", code, exc)
+        return None
+    if raw is None or raw.empty or "Close" not in raw:
+        return None
+    df = pd.DataFrame({"Close": pd.to_numeric(raw["Close"], errors="coerce")})
+    df.index = pd.DatetimeIndex(raw.index)
+    if df.index.tz is not None:
+        df.index = df.index.tz_localize(None)
+    df.index = df.index.normalize()
+    df = df[~df.index.duplicated(keep="last")].sort_index()
+    # 네이버는 거래정지일에 종가 0을 주기도 한다 → 값이 없는 날로 본다
+    df = df[df["Close"] > 0].dropna(subset=["Close"])
+    if df.empty:
+        return None
+    df["Adj Close"] = df["Close"]
+    # 네이버는 장중에도 오늘 봉(임시 종가)을 주므로, 서울 날짜로 오늘 봉은 마감 뒤 SETTLE_MARGIN이 지나기 전까지 뺀다
+    now_kst = _now().tz_convert("Asia/Seoul")
+    today = now_kst.normalize().tz_localize(None)
+    if df.index[-1] >= today and now_kst < now_kst.normalize() + KRX_CLOSE + SETTLE_MARGIN:
+        df = df.iloc[:-1]
+        if df.empty:
+            return None
+    meta = {
+        "currency": "KRW",
+        "instrumentType": "EQUITY",
+        "source": "fdr",
+        "shortName": code,
+        "exchangeTimezoneName": "Asia/Seoul",
+    }
+    return df, meta
+
+
+def _load_fdr_cached(code: str) -> tuple[pd.DataFrame, dict] | None:
+    key = f"fdr:{code}"
+    with _lock:
+        hit = _cache.get(key)
+        if hit and time.time() - hit[0] < CACHE_TTL:
+            return hit[1], hit[2]
+    got = load_fdr(code)
+    if got is None:
+        return None  # 빈 응답은 캐시하지 않는다
+    df, meta = got
+    df = drop_unfinished_last_bar(df, meta)
+    if df.empty:
+        return None
+    with _lock:
+        _cache[key] = (time.time(), df, meta)
+    return df, meta
+
+
 def load(query: str) -> tuple[str, pd.DataFrame, dict]:
     """입력한 코드로 종목을 찾아 (야후 코드, 가격표, 메타데이터)를 돌려준다."""
     tried = candidates(query)
@@ -165,6 +231,11 @@ def load(query: str) -> tuple[str, pd.DataFrame, dict]:
             continue
         if df is not None:
             return symbol, df, meta
+    code = tried[0].split(".")[0]
+    if len(tried) == 2 and KR_CODE.match(code):  # 국내 코드이고 야후가 모두 실패했을 때만
+        got = _load_fdr_cached(code)
+        if got is not None:
+            return f"{code}.KS", got[0], got[1]
     if last_error is not None:
         raise RuntimeError(f"'{query.strip()}' 조회 중 오류: {last_error!r}") from last_error
     raise NotFound(f"'{query.strip()}' 종목을 찾지 못했어요. 코드를 다시 확인해 주세요.")

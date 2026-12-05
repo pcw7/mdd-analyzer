@@ -98,6 +98,67 @@ def test_load_falls_back_to_kosdaq(monkeypatch):
     assert symbol == "247540.KQ"
 
 
+def _fake_fdr(monkeypatch, result=None, error=None):
+    import sys
+    import types
+
+    mod = types.ModuleType("FinanceDataReader")
+    calls = []
+
+    def reader(code, *a, **k):
+        calls.append(code)
+        if error:
+            raise error
+        return result
+
+    mod.DataReader = reader
+    monkeypatch.setitem(sys.modules, "FinanceDataReader", mod)
+    data._cache.clear()
+    return calls
+
+
+def _fdr_frame():
+    idx = pd.bdate_range("2020-01-01", periods=3)
+    return pd.DataFrame({"Close": [100, 110, 120], "Change": [0.0, 0.1, 0.09]}, index=idx)
+
+
+def test_load_falls_back_to_fdr_when_yahoo_fails(monkeypatch):
+    monkeypatch.setattr(data, "_download", lambda s: (None, {}))
+    calls = _fake_fdr(monkeypatch, result=_fdr_frame())
+    symbol, df, meta = data.load("005930")
+    assert symbol == "005930.KS" and calls == ["005930"]
+    assert list(df.columns) == ["Close", "Adj Close"] and (df["Close"] == df["Adj Close"]).all()
+    assert meta["source"] == "fdr" and meta["currency"] == "KRW"
+
+
+def test_load_keeps_original_errors_when_fdr_fails(monkeypatch):
+    monkeypatch.setattr(data, "_download", lambda s: (None, {}))
+    _fake_fdr(monkeypatch, error=ConnectionError("x"))
+    with pytest.raises(data.NotFound):
+        data.load("005930")
+
+    def broken(symbol):
+        raise KeyError("tradingPeriods")
+
+    monkeypatch.setattr(data, "_download", broken)
+    _fake_fdr(monkeypatch, result=pd.DataFrame())
+    with pytest.raises(RuntimeError):
+        data.load("005930")
+    # 라이브러리가 없을 때도 같다
+    import sys
+
+    monkeypatch.setitem(sys.modules, "FinanceDataReader", None)
+    assert data.load_fdr("005930") is None
+
+
+def test_load_does_not_try_fdr_for_non_korean(monkeypatch):
+    monkeypatch.setattr(data, "_download", lambda s: (None, {}))
+    calls = _fake_fdr(monkeypatch, result=_fdr_frame())
+    with pytest.raises(data.NotFound):
+        data.load("AAPL")
+    assert calls == []
+
+
 def test_payload_uses_day_numbers_and_rounds():
     df = frame([709.8012345678, 759.66], start="2026-10-15", adj_factor=0.99)
     p = data.payload("QQQ", df, {"longName": "Invesco QQQ Trust", "currency": "USD", "instrumentType": "ETF"})
@@ -425,3 +486,17 @@ def test_build_puts_warnings_in_index(monkeypatch, tmp_path):
     build_data.build([{"code": "QQQ"}], out_dir=tmp_path / "data", sleep=lambda s: None)
     index = strict_json((tmp_path / "data" / "index.json").read_text(encoding="utf-8"))
     assert index["tickers"][0]["warnings"] == ["2026-11-20 ~ 2026-11-28 사이 7일이 비어 있어요"]
+
+
+def test_load_fdr_drops_todays_bar_during_krx_session(monkeypatch):
+    today = pd.Timestamp("2026-12-04")  # 금요일
+    idx = pd.DatetimeIndex([today - pd.Timedelta(days=1), today])
+    _fake_fdr(monkeypatch, result=pd.DataFrame({"Close": [100, 101]}, index=idx))
+    # 10:17 장중 → 오늘 봉은 임시 종가라 뺀다
+    monkeypatch.setattr(data, "_now", lambda: pd.Timestamp("2026-12-04 10:17", tz="Asia/Seoul").tz_convert("UTC"))
+    df, _ = data.load_fdr("005930")
+    assert list(df.index) == [idx[0]]
+    # 마감(15:30) 뒤 30분이 지나면 그대로 둔다
+    monkeypatch.setattr(data, "_now", lambda: pd.Timestamp("2026-12-04 16:05", tz="Asia/Seoul").tz_convert("UTC"))
+    df, _ = data.load_fdr("005930")
+    assert len(df) == 2
