@@ -286,3 +286,24 @@ test('하락장 통계: 깊은 구간이 없으면 null', () => {
   assert.equal(MDD.episodeStats([ep2(-0.05, 0, 3, 5)], -0.10), null);
   assert.equal(MDD.episodeStats([], -0.10), null);
 });
+
+test('기준 도달 기록: 두 번 도달하면 구간 수 2, 마지막 날은 두 번째 도달의 끝', () => {
+  const days = [1, 2, 3, 4, 5, 6, 7];
+  const dd = [0, -0.2, -0.1, 0, -0.3, -0.16, 0];
+  const eps = [{ depth: -0.2 }, { depth: -0.3 }];
+  const h = MDD.levelHits(days, dd, eps, -0.15);
+  assert.equal(h.count, 2);
+  assert.equal(h.last_day, 6);
+});
+
+test('기준 도달 기록: 한 번도 닿지 않으면 count 0, last_day null', () => {
+  const h = MDD.levelHits([1, 2, 3], [0, -0.05, 0], [{ depth: -0.05 }], -0.15);
+  assert.equal(h.count, 0);
+  assert.equal(h.last_day, null);
+});
+
+test('기준 도달 기록: 지금 도달 중이면 last_day가 마지막 날', () => {
+  const h = MDD.levelHits([1, 2, 3], [0, -0.1, -0.2], [{ depth: -0.2 }], -0.15);
+  assert.equal(h.count, 1);
+  assert.equal(h.last_day, 3);
+});

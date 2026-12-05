@@ -245,6 +245,16 @@
     };
   }
 
+  // 하락률 기준(level, 예: -0.15)에 닿은 구간 수와, dd가 기준 이하였던 마지막 날. 한 번도 없으면 last_day는 null
+  function levelHits(days, dd, episodes, level) {
+    const count = (episodes || []).filter((e) => e.depth <= level + EPS).length;
+    let last = null;
+    for (let i = dd.length - 1; i >= 0; i--) {
+      if (dd[i] <= level + EPS) { last = days[i]; break; }
+    }
+    return { count, last_day: last };
+  }
+
   function lowerBound(arr, x) {
     let lo = 0;
     let hi = arr.length;
@@ -277,6 +287,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits,
   };
 });

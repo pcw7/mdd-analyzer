@@ -406,7 +406,8 @@
     );
   }
 
-  function fillLevel(row, s, cur, level, extra) {
+  function fillLevel(row, view, cur, level, extra) {
+    const s = view.summary;
     const price = s.ath * (1 + level);
     const reached = s.current_dd <= level + 1e-12;
     const progress = level < 0 ? clamp(s.current_dd / level, 0, 1) : 1;
@@ -417,16 +418,21 @@
     if (extra) sub.append(extra, ' · ');
     if (reached) sub.append(el('span', { class: 'reached', text: '도달' }), ' · 현재가가 이 가격 이하예요');
     else sub.append(`현재가보다 ${pct(1 - price / s.last_close)} 아래`);
+    if (level < 0) {
+      const h = MDD.levelHits(view.series.days, view.series.dd, view.episodes, level);
+      if (!h.count && h.last_day == null) sub.append(' · 과거에 닿은 적 없어요');
+      else sub.append(` · 과거 ${h.count}번 도달 · ${h.last_day === s.last_day ? '지금 도달 중' : `마지막 ${fmtDay(h.last_day)}`}`);
+    }
   }
 
   function renderLevels(view, cur, thresholds, buy, base) {
     const s = view.summary;
     const rows = document.querySelectorAll('.levels .level');
-    thresholds.forEach((t, i) => fillLevel(rows[i], s, cur, t.level));
+    thresholds.forEach((t, i) => fillLevel(rows[i], view, cur, t.level));
 
     const buyRow = rows[3];
     buyRow.querySelector('[data-role="tag"]').textContent = buy ? pct(buy.level / 100, 0) : '';
-    if (buy) fillLevel(buyRow, s, cur, buy.level / 100, `회복률 ${pct(buy.cum_pct)}`);
+    if (buy) fillLevel(buyRow, view, cur, buy.level / 100, `회복률 ${pct(buy.cum_pct)}`);
 
     const raw = state.raw;
     const typeName = TYPE_NAMES[raw.type] || raw.type || '이 종목';
