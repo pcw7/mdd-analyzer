@@ -123,6 +123,8 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # 저장소 변수(Variables)로 알림 종류를 고른다: entry,recovery,ath,weekly (없으면 entry)
+          ALERT_TYPES: ${{ vars.ALERT_TYPES }}
         run: |
           owner="${GITHUB_REPOSITORY%/*}"; repo="${GITHUB_REPOSITORY#*/}"
           node scripts/alerts.js --prev prev/index.json --site "https://$owner.github.io/$repo/"

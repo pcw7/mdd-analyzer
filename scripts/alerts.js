@@ -47,19 +47,71 @@ function crossings(prevDd, curDd, levels, recentDd = null, { band = 0.005, lookb
     && (!recent || prevDd > l.level + band || recent.some((v) => v > l.level + band)));
 }
 
+// 알림 종류(환경변수 ALERT_TYPES, 쉼표로): entry(기준 진입, 기본) · recovery(기준 위로 복귀) · ath(5% 넘게 빠졌다가 신고점) ·
+// weekly(한국시간 화요일 첫 실행에 전 종목 요약)
+function alertTypes(env) {
+  const raw = (env && env.ALERT_TYPES) || 'entry';
+  return new Set(raw.split(',').map((s) => s.trim()).filter(Boolean));
+}
+
+// 이전 배포에서는 기준 아래였는데 지금은 기준보다 band(0.5%p) 만큼 위로 올라온 것
+function recoveries(prevDd, curDd, levels, { band = 0.005 } = {}) {
+  if (prevDd == null || curDd == null || !Number.isFinite(prevDd) || !Number.isFinite(curDd)) return [];
+  return levels.filter((l) => prevDd <= l.level + MDD.EPS && curDd > l.level + band);
+}
+
+// minDepth 넘게 빠져 있다가 신고점을 다시 쓴 날
+function newHigh(prevDd, curDd, minDepth = -0.05) {
+  return prevDd != null && curDd != null && prevDd <= minDepth + MDD.EPS && curDd >= -MDD.EPS;
+}
+
+// 주간 요약은 한국시간 화요일(월요일엔 실행이 없다)의 첫 실행에만. 이전 배포가 같은 날이면 두 번째 실행이라 보내지 않는다
+function weeklyDue(generatedAt, prevGeneratedAt) {
+  const kst = (iso) => {
+    const t = Date.parse(iso || '');
+    return Number.isFinite(t) ? new Date(t + 9 * 3600e3) : null;
+  };
+  const now = kst(generatedAt);
+  if (!now || now.getUTCDay() !== 2) return false;
+  const prev = kst(prevGeneratedAt);
+  return !prev || prev.toISOString().slice(0, 10) !== now.toISOString().slice(0, 10);
+}
+
+// 주간 요약 한 줄의 상태: 저점매수 구간 → 가장 깊은 기준N 아래 → (없음)
+function statusOf(dd, levels) {
+  const reached = levels.filter((l) => dd <= l.level + MDD.EPS);
+  if (reached.some((l) => l.name === '저점매수')) return '저점매수 구간';
+  const deepest = reached.filter((l) => l.name.startsWith('기준')).pop();
+  return deepest ? `${deepest.name} 아래` : '';
+}
+
 // 보낼 글. items: [{ label, code, cur, level: {name, level}, price, lastClose, dd }]
 // warnings: [{ code, label, text }] 빌드가 찾은 데이터 품질 경고 중 이번에 새로 생긴 것
-function formatMessage(items, { date, site, warnings = [] } = {}) {
-  if (!items.length && !warnings.length) return '';
+// recovered: [{ code, label, cur, level, lastClose, dd }], highs: [{ code, label, cur, lastClose }], weekly: [{ code, label, dd, status }]
+function formatMessage(items, { date, site, warnings = [], recovered = [], highs = [], weekly = [] } = {}) {
+  if (!items.length && !warnings.length && !recovered.length && !highs.length && !weekly.length) return '';
   const lines = [`📉 MDD 분석기 알림${date ? ` (${date})` : ''}`];
+  const name = (it) => (it.label && it.label !== it.code ? `${it.label}(${it.code})` : it.code);
   for (const it of items) {
-    const who = it.label && it.label !== it.code ? `${it.label}(${it.code})` : it.code;
     lines.push(
-      `• ${who}가 ${it.level.name}(${FMT.pct(it.level.level, 0)}) 아래로 내려왔어요. `
+      `• ${name(it)}가 ${it.level.name}(${FMT.pct(it.level.level, 0)}) 아래로 내려왔어요. `
       + `기준가 ${FMT.money(it.price, it.cur)} · 현재 ${FMT.money(it.lastClose, it.cur)} (${FMT.pct(it.dd)})`,
     );
   }
   if (site && items.length) lines.push(`${site}?q=${encodeURIComponent(items[0].code)}`);
+  if (recovered.length) {
+    lines.push('📈 기준 위로 돌아왔어요');
+    for (const it of recovered) lines.push(`• ${name(it)}가 ${it.level.name}(${FMT.pct(it.level.level, 0)}) 위로 올라왔어요. 현재 ${FMT.money(it.lastClose, it.cur)} (${FMT.pct(it.dd)})`);
+  }
+  if (highs.length) {
+    lines.push('🏔 신고점');
+    for (const it of highs) lines.push(`• ${name(it)} ${FMT.money(it.lastClose, it.cur)} — 5% 넘게 빠졌다가 최고가를 다시 썼어요`);
+  }
+  if (weekly.length) {
+    lines.push('🗓 주간 요약 (고점 대비)');
+    for (const it of weekly) lines.push(`• ${name(it)} ${FMT.pct(it.dd)}${it.status ? ` · ${it.status}` : ''}`);
+    if (site) lines.push(site);
+  }
   if (warnings.length) {
     lines.push('⚠ 데이터 점검');
     for (const w of warnings) {
@@ -71,11 +123,15 @@ function formatMessage(items, { date, site, warnings = [] } = {}) {
 }
 
 // 새 데이터와 이전 index.json을 비교해 알림 항목을 만든다
-function findAlerts(dataDir, prevIndex) {
+function findAlerts(dataDir, prevIndex, types = new Set(['entry'])) {
   const index = JSON.parse(fs.readFileSync(path.join(dataDir, 'index.json'), 'utf8'));
   const prevByCode = new Map((prevIndex?.tickers || []).map((t) => [t.code, t]));
   const items = [];
   const warnings = [];
+  const recovered = [];
+  const highs = [];
+  const weekly = [];
+  const weeklyOn = types.has('weekly') && weeklyDue(index.generated_at, prevIndex?.generated_at);
   for (const t of index.tickers) {
     const prev = prevByCode.get(t.code);
     if (!prev) continue;
@@ -85,14 +141,18 @@ function findAlerts(dataDir, prevIndex) {
     const p = JSON.parse(fs.readFileSync(path.join(dataDir, t.file), 'utf8'));
     const r = MDD.analyze(p.d, p.close);
     const s = r.summary;
-    for (const level of crossings(prev.dd, s.current_dd, levelsFor(p.type, r.distribution, t.levels), r.series.dd.slice(0, -1))) {
-      items.push({
-        code: t.code, label: t.label, cur: p.currency, level,
-        price: s.ath * (1 + level.level), lastClose: s.last_close, dd: s.current_dd,
-      });
+    const levels = levelsFor(p.type, r.distribution, t.levels);
+    const base = { code: t.code, label: t.label, cur: p.currency, lastClose: s.last_close, dd: s.current_dd };
+    if (types.has('entry')) {
+      for (const level of crossings(prev.dd, s.current_dd, levels, r.series.dd.slice(0, -1))) {
+        items.push({ ...base, level, price: s.ath * (1 + level.level) });
+      }
     }
+    if (types.has('recovery')) for (const level of recoveries(prev.dd, s.current_dd, levels)) recovered.push({ ...base, level });
+    if (types.has('ath') && newHigh(prev.dd, s.current_dd)) highs.push(base);
+    if (weeklyOn) weekly.push({ ...base, status: statusOf(s.current_dd, levels) });
   }
-  return { items, warnings, generatedAt: index.generated_at };
+  return { items, warnings, recovered, highs, weekly, generatedAt: index.generated_at };
 }
 
 async function readPrev(src) {
@@ -185,13 +245,14 @@ async function main() {
   }
   const prev = await readPrev(prevSrc);
   if (!prev) return 0;
-  const { items, warnings, generatedAt } = findAlerts(dataDir, prev);
-  if (!items.length && !warnings.length) {
-    console.log('새로 기준 아래로 내려온 종목도, 새 데이터 경고도 없어요.');
+  const types = alertTypes(process.env);
+  const { items, warnings, recovered, highs, weekly, generatedAt } = findAlerts(dataDir, prev, types);
+  const date = generatedAt ? generatedAt.slice(5, 10).replace('-', '.') : '';
+  const text = formatMessage(items, { date, site, warnings, recovered, highs, weekly });
+  if (!text) {
+    console.log(`보낼 것이 없어요 (알림 종류: ${[...types].join(', ')}).`);
     return 0;
   }
-  const date = generatedAt ? generatedAt.slice(5, 10).replace('-', '.') : '';
-  const text = formatMessage(items, { date, site, warnings });
   console.log(text);
   await sendTelegram(text);
   return 0;
@@ -201,4 +262,4 @@ if (require.main === module) {
   main().then((code) => process.exit(code), (err) => { console.error(err); process.exit(1); });
 }
 
-module.exports = { DEFAULT_LEVELS, levelsFor, crossings, formatMessage, findAlerts, chunkMessage, sendTelegram };
+module.exports = { DEFAULT_LEVELS, levelsFor, crossings, formatMessage, findAlerts, chunkMessage, sendTelegram, alertTypes, recoveries, newHigh, weeklyDue, statusOf };

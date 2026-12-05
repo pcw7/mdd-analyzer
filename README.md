@@ -47,6 +47,10 @@ GitHub Pages에 올려서 브라우저로 볼 수 있고, 내 PC에서 실행하
 빌드가 최근 400일 데이터에서 **빠진 날**(주식·ETF는 7일 이상, 코인은 2일 이상)이나 **하루 40% 넘는 급변**(코인은 50%, 분할 미반영 의심)을
 찾으면 같은 메시지 끝에 "⚠ 데이터 점검"으로 덧붙여요. 이전 배포에 없던 경고만 보내고, Actions 로그에도 `⚠` 줄로 남아요.
 
+알림 종류는 저장소 **Settings → Secrets and variables → Actions → Variables**의 `ALERT_TYPES`로 골라요(쉼표로 이어요).
+`entry`(기준 아래로 진입, 기본), `recovery`(기준 위로 복귀), `ath`(5% 넘게 빠졌다가 신고점), `weekly`(화요일 아침 전 종목 요약).
+예: `entry,recovery,weekly`.
+
 시크릿이 없으면 보내지 않고 Actions 로그에 "보냈을 내용"만 남겨요. 기준은 `tickers.json`에 종목별 `levels`가 있으면 그것, 없으면 사이트 기본값(−15 · −20 · −35%)이고, 저점매수 구간은 늘 더해요.
 직접 돌려 보려면: `node scripts/alerts.js --prev https://pcw7.github.io/mdd-analyzer/data/index.json`
 

@@ -137,3 +137,41 @@ test('sendTelegram: 실패하면 재시도하고, 4xx 는 바로 멈추고, 긴 
     if (!saved[1]) delete process.env.TELEGRAM_CHAT_ID;
   }
 });
+
+test('recoveries·newHigh·weeklyDue·statusOf: 복귀·신고점·주간 요약 판정', () => {
+  const levels = [{ name: '기준1', level: -0.15 }, { name: '기준2', level: -0.2 }, { name: '저점매수', level: -0.4 }];
+  assert.deepEqual(alerts.recoveries(-0.22, -0.1, levels).map((l) => l.name), ['기준1', '기준2']);
+  assert.deepEqual(alerts.recoveries(-0.22, -0.148, levels).map((l) => l.name), ['기준2']); // 기준1은 0.5%p 위까지 아직
+  assert.equal(alerts.recoveries(null, -0.1, levels).length, 0);
+  assert.equal(alerts.newHigh(-0.06, 0), true);
+  assert.equal(alerts.newHigh(-0.02, 0), false); // 5% 는 빠졌어야
+  assert.equal(alerts.newHigh(-0.1, -0.01), false);
+  assert.equal(alerts.weeklyDue('2026-12-07T22:30:00Z', '2026-12-04T22:30:00Z'), true); // 화요일 07:30 KST, 이전은 토요일
+  assert.equal(alerts.weeklyDue('2026-12-08T01:30:00Z', '2026-12-07T22:30:00Z'), false); // 같은 화요일의 두 번째 실행
+  assert.equal(alerts.weeklyDue('2026-12-08T22:30:00Z', null), false); // 수요일
+  assert.equal(alerts.statusOf(-0.45, levels), '저점매수 구간');
+  assert.equal(alerts.statusOf(-0.25, levels), '기준2 아래');
+  assert.equal(alerts.statusOf(-0.05, levels), '');
+  assert.deepEqual([...alerts.alertTypes({ ALERT_TYPES: 'entry, weekly' })], ['entry', 'weekly']);
+  assert.deepEqual([...alerts.alertTypes({})], ['entry']);
+});
+
+test('findAlerts·formatMessage: 복귀·신고점·주간 요약 섹션', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdd-alerts-'));
+  fs.writeFileSync(path.join(dir, 'QQQ.json'), JSON.stringify({ name: 'QQQ', type: 'ETF', currency: 'USD', d: [1, 2, 3, 4], close: [100, 78, 90, 100] }));
+  fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify({
+    generated_at: '2026-12-07T22:30:00+00:00',
+    tickers: [{ code: 'QQQ', label: null, file: 'QQQ.json', dd: 0 }],
+  }));
+  const prev = { generated_at: '2026-12-04T22:30:00+00:00', tickers: [{ code: 'QQQ', dd: -0.22 }] };
+  const res = alerts.findAlerts(dir, prev, new Set(['entry', 'recovery', 'ath', 'weekly']));
+  assert.equal(res.items.length, 0);
+  assert.deepEqual(res.recovered.map((r) => r.level.name), ['기준1', '기준2']);
+  assert.equal(res.highs.length, 1);
+  assert.deepEqual(res.weekly.map((w) => [w.code, w.status]), [['QQQ', '']]);
+  const text = alerts.formatMessage(res.items, { date: '12.08', site: 'https://x/', ...res });
+  assert.ok(text.includes('📈 기준 위로 돌아왔어요') && text.includes('🏔 신고점') && text.includes('🗓 주간 요약'));
+  assert.ok(text.includes('QQQ가 기준2(−20%) 위로 올라왔어요'));
+  assert.equal(alerts.findAlerts(dir, prev).recovered.length, 0); // 기본은 entry 만
+  fs.rmSync(dir, { recursive: true, force: true });
+});
