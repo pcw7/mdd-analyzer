@@ -267,18 +267,21 @@ body.vt #result { transition: none; }
 }
 
 /* ---------- KPI: 한 카드를 1px 세로선으로 나눈다 ---------- */
+/* KPI 띠(2차 디자인 4단계-1): 카드가 아니라 글자. 상자 없이 헤어라인으로만 나눈 한 줄, 라벨 위·값 24px.
+   히어로 56px 하나만 크고 나머지 숫자는 그 절반 이하 → 위계가 한눈에 */
 .kpis {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
   margin-bottom: var(--space-3);
 }
-.kpi { padding: var(--space-5); min-width: 0; }
+.kpi { padding: var(--space-3) var(--space-4); min-width: 0; }
+.kpi:first-child { padding-left: var(--space-2); }
 .kpi + .kpi { border-left: 1px solid var(--rule); }
 .kpi-label { color: var(--muted); font-size: var(--fs-small); line-height: 16px; }
-.kpi-value { margin-top: var(--space-2); font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: normal; white-space: nowrap; }
+.kpi-value { margin-top: 2px; font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: normal; white-space: nowrap; }
 .kpi-value.counting { font-variant-numeric: tabular-nums; } /* 보간 중에만 숫자 폭을 고정해 글자 폭 변화로 흔들리지 않게 */
-.kpi-value small { font-size: 14px; font-weight: 400; color: var(--muted); margin: 0 4px 0 1px; }
-.kpi-sub { margin-top: var(--space-1); color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
+.kpi-value small { font-size: 13px; font-weight: 400; color: var(--muted); margin: 0 4px 0 1px; }
+.kpi-sub { margin-top: 2px; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
 
 /* ---------- panels ---------- */
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
@@ -534,8 +537,9 @@ tr.buy .meter > span { background: var(--ink); }
   .filters .dates { display: none; width: 100%; }
   body.dates-open .filters .dates { display: flex; }
 
-  .kpi { padding: var(--space-4); }
-  .kpi-value { font-size: 24px; line-height: 30px; }
+  .kpi { padding: var(--space-3); }
+  .kpi:first-child { padding-left: var(--space-3); }
+  .kpi-value { font-size: 22px; line-height: 28px; }
 
   .panel { padding: 16px; }
   .chart-box { height: clamp(220px, 40vh, 360px); min-height: 0; } /* 화면 높이에 비례, 최소 220px */
