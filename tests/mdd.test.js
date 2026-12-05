@@ -198,3 +198,18 @@ test('기간 자르기: 시작일이 종료일보다 늦으면 빈 결과', () =
   assert.deepEqual(r.days, []);
   assert.deepEqual(r.values, []);
 });
+
+test('고점 날짜는 그 가격을 마지막으로 찍은 날: 요약의 최고가·최대 하락 고점이 하락장 표와 같다', () => {
+  const prices = [100, 110, 90, 110, 80];
+  const days = [1, 2, 3, 4, 5];
+  const { summary, episodes } = MDD.analyze(days, prices);
+  assert.equal(summary.ath_day, 4); // 110을 마지막으로 찍은 날
+  assert.equal(summary.mdd_day, 5);
+  assert.equal(summary.mdd_peak_day, 4);
+  assert.equal(summary.mdd_peak_day, episodes[1].peak_day); // 표의 "고점 → 저점"과 같은 날
+
+  // 한 번도 빠지지 않았으면 첫날이 고점
+  const up = MDD.analyze([1, 2, 3], [1, 2, 3]).summary;
+  assert.equal(up.mdd, 0);
+  assert.equal(up.mdd_peak_day, 1);
+});

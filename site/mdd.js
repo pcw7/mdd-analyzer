@@ -152,16 +152,19 @@
     const dd = drawdown(close);
     const eps = episodes(days, close, dd);
 
+    // 고점 날짜 기준: 같은 최고가가 여러 날이면 그 가격을 '마지막으로' 찍은 날. 하락장 구간(episodes)이
+    // 하락이 시작된 날을 고점으로 잡는 것과 같은 기준이라, 요약과 표의 고점 날짜가 늘 같다.
     let athI = 0;
     let mddI = 0;
     let sum = 0;
     for (let i = 0; i < n; i++) {
-      if (close[i] > close[athI]) athI = i;
+      if (close[i] >= close[athI]) athI = i;
       if (dd[i] < dd[mddI]) mddI = i;
       sum += dd[i];
     }
-    let mddPeakI = 0;
-    for (let i = 0; i <= mddI; i++) if (close[i] > close[mddPeakI]) mddPeakI = i;
+    // 최대 하락의 고점은 그 저점이 속한 하락 구간의 고점을 그대로 쓴다 (한 번도 안 빠졌으면 첫날).
+    const mddEpisode = eps.find((e) => e.depth === dd[mddI]);
+    const mddPeakDay = mddEpisode ? mddEpisode.peak_day : days[mddI];
 
     const currentDd = dd[n - 1];
     let deeper = 0;
@@ -181,7 +184,7 @@
         current_dd: currentDd,
         mdd: dd[mddI],
         mdd_day: days[mddI],
-        mdd_peak_day: days[mddPeakI],
+        mdd_peak_day: mddPeakDay,
         avg_dd: sum / n,
         deeper_than_now_pct: deeper / n,
         longest,
