@@ -47,7 +47,8 @@
   --fs-lead: 32px;
   --fs-kpi: 22px;
   --fs-body: 14px;
-  --fs-small: 12px;
+  --fs-small: 13px; /* 3차 6단계: 라벨·데이터·설명은 13px(검사기 '작은 글자 60%'). 12px 는 칩·캡션·'옆으로' 안내, 11px 는 자 눈금만 */
+  --fs-tiny: 12px;
 
   /* 모션 토큰: 피드백(누름·호버·활성 이동)은 fast, 시트·전환·등장은 base */
   --t-fast: 150ms;
@@ -136,12 +137,12 @@ button, input { font: inherit; color: inherit; }
 .watchlist { display: grid; gap: 0; }
 .watch {
   display: grid; grid-template-columns: minmax(0, 1fr) 56px auto; align-items: center; gap: 10px;
-  height: 32px; margin-bottom: 2px; padding: 0 8px; border-radius: var(--radius-control);
+  height: 32px; margin-bottom: 2px; padding: 0 8px 0 6px; border-left: 2px solid transparent; border-radius: var(--radius-control);
   color: var(--muted); text-decoration: none;
   transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 .watch:hover { background: var(--active); color: var(--text); }
-.watch[aria-current="page"] { background: var(--raised); color: var(--text); font-weight: 500; box-shadow: inset 2px 0 0 var(--accent-color); }
+.watch[aria-current="page"] { background: var(--raised); color: var(--text); font-weight: 500; border-left-color: var(--accent-color); } /* 3차 6단계: inset 그림자 → 테두리 */
 .watch .watch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch .watch-dd { min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; color: var(--faint); }
 .watch[aria-current="page"] .watch-dd { color: var(--text); }
@@ -690,7 +691,7 @@ tr.buy .meter > span { background: var(--ink); }
   background-size: 200% 100%; animation: sk-shimmer 1.2s linear infinite;
 }
 @keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-.sk-label { height: 12px; margin: 0 0 4px; }
+.sk-label { height: 13px; margin: 0 0 4px; }
 .sk-value { height: 28px; margin: 3px 0; }
 .sk-line { height: 12px; }
 .sk-row { pointer-events: none; }
@@ -717,7 +718,7 @@ body.skel .hero-spark::after { height: 64px; }
 body.skel #base-hint { min-height: 32px; }
 body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); } /* 안내는 유지하되 자리는 차지하지 않게 */
 
-/* 2차 디자인 1단계-2: 카드 층 그림자(--edge·--shadow-*)와 호버 들림을 뺐다. 활성 종목 표식은 .watch[aria-current] 의 inset 2px 막대만 */
+/* 2차 디자인 1단계-2: 카드 층 그림자(--edge·--shadow-*)와 호버 들림을 뺐다. 활성 종목 표식은 .watch[aria-current] 의 왼쪽 2px 테두리만 */
 
 /* ---------- 노치·홈 인디케이터(viewport-fit=cover): 가장자리 안전 영역만큼 안쪽으로 ---------- */
 @media (max-width: 860px) {
@@ -770,8 +771,8 @@ body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padd
 .ruler-tick-label { position: absolute; top: 31px; transform: translateX(-50%); font-size: 11px; line-height: 14px; color: var(--faint); white-space: nowrap; pointer-events: none; }
 .ruler-tick-label.bold { color: var(--muted); font-weight: 500; }
 .ruler-tick-label[hidden] { display: none; }
-.ruler-now { position: absolute; top: 25px; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent-color); box-shadow: 0 0 0 2px var(--surface); }
-.ruler-now-label { position: absolute; top: 2px; transform: translateX(-50%); font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.ruler-now { position: absolute; top: 25px; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent-color); background-clip: padding-box; } /* 3차 6단계: 링은 그림자 대신 테두리 */
+.ruler-now-label { position: absolute; top: 2px; transform: translateX(-50%); font-size: 13px; line-height: 16px; font-weight: 600; color: var(--text); white-space: nowrap; }
 .ruler-now-label.edge-l { transform: none; }
 .ruler-now-label.edge-r { transform: translateX(-100%); }
 .level.is-flash { animation: level-flash 1.2s ease-out; }

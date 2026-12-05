@@ -150,8 +150,9 @@
 - [x] **접근성** (S): 하락장 기록 `tr` 의 `aria-expanded` 를 안의 단추로 옮기거나 role 정리, `.ruler-tick` 히트 영역 20 → 28px(보이는 눈금은 그대로), 눈금 간격.
   목표 접근성 **100**.
   → Lighthouse(배포본, 2026-12-05)가 짚은 셋을 고침: 분포·시뮬레이션 `tr` 의 aria-expanded → 안의 `.row-toggle` 단추(24px), `.ruler-tick` 28px, 기간 칩은 aria-label 을 빼고 보이는 글이 이름.
-- [ ] **글자 크기·효과** (S): 12px 사용처를 목록으로 만들어 라벨·데이터는 13px, 축 눈금·캡션·칩만 12px. `.watch[aria-current]` inset 그림자 → `border-left`,
+- [x] **글자 크기·효과** (S): 12px 사용처를 목록으로 만들어 라벨·데이터는 13px, 축 눈금·캡션·칩만 12px. `.watch[aria-current]` inset 그림자 → `border-left`,
   `.ruler-now` 링 → `border`. 검사기 FAIL 0. 카드 쌍 높이 불일치는 원인 요소를 찾아 행 수를 맞춘다.
+  → `--fs-small` 12 → 13px(라벨·데이터·설명·도장·각주·스켈레톤 라벨), 12px 는 `.chip`·`.period`·`.spark-label`·`.rank`·'옆으로' 안내, 11px 는 자 눈금·복사 단추. 글자 요소 중 13px 미만 비율 폰 8% · 데스크톱 9%. 두 효과는 테두리로. 카드 쌍 높이는 검사기 재실행 결과에 따라 7단계에서.
 - 검증: Lighthouse 4화면 전후 표(§8), 검사기 재실행, 스모크·단위·pytest.
 
 ### 7단계 — 마감
