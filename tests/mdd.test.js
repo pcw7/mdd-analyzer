@@ -136,3 +136,65 @@ test('저점매수 구간 = 회복률이 기준을 처음 넘는 구간', () => 
   assert.equal(MDD.buyLine(rows, 0.9).level, -15);
   assert.equal(MDD.buyLine(rows, 0.05).level, 0);
 });
+
+test('가장 긴 하락 기간이 동률이면 먼저 시작한 구간이 남는다 (진행 중 구간 포함)', () => {
+  const prices = [100, 90, 100, 110, 99, 98]; // 구간1: 고점→회복 2일, 구간2: 진행 중 2일
+  const days = [1, 2, 3, 4, 5, 6];
+  const r = MDD.analyze(days, prices);
+  assert.equal(r.episodes.length, 2);
+  assert.equal(r.episodes[0].total_days, r.episodes[1].total_days);
+  assert.equal(r.summary.longest.recovered, true);
+  assert.equal(r.summary.longest.peak_day, 1);
+});
+
+test('같은 값의 고점이 여러 날이면 같은 값에 닿은 날을 회복으로 보고 다음 구간을 시작한다', () => {
+  const prices = [100, 110, 90, 110, 80];
+  const days = [1, 2, 3, 4, 5];
+  const eps = MDD.analyze(days, prices).episodes;
+  assert.equal(eps.length, 2);
+  assert.equal(eps[0].recovered, true);
+  assert.equal(eps[0].recovery_day, 4);
+  assert.equal(eps[1].peak_day, 4);
+  assert.equal(eps[1].recovered, false);
+});
+
+test('분포표: 정확히 -5%인 날은 -5% 행에 들어간다 (부동소수 오차 무시)', () => {
+  const rows = Object.fromEntries(MDD.distribution(MDD.drawdown([100, 95])).map((r) => [r.level, r]));
+  assert.equal(rows[0].days, 1);
+  assert.equal(rows[-5].days, 2);
+  assert.equal(rows[-5].bucket_days, 1);
+});
+
+test('저점매수 구간: 회복률이 기준과 부동소수 오차만큼 다르면 기준을 넘은 것으로 본다', () => {
+  const rows = [{ level: 0, cum_pct: 0.5 }, { level: -5, cum_pct: 0.8 - 1e-13 }, { level: -10, cum_pct: 1 }];
+  assert.equal(MDD.buyLine(rows, 0.8).level, -5);
+  assert.equal(MDD.buyLine([{ level: 0, cum_pct: 0.8 - 1e-9 }, { level: -5, cum_pct: 1 }], 0.8).level, -5);
+});
+
+test('원화 환산: 환율이 끝난 뒤에도 마지막 환율을 쓴다', () => {
+  const k = MDD.toKrw([1, 2, 3, 9], [1, 1, 1, 1], [1, 2], [1000, 1100]);
+  assert.deepEqual(k.values, [1000, 1100, 1100, 1100]);
+});
+
+test('원화 환산: 환율 값이 null인 날은 0이 되고, analyze에서 걸러진다', () => {
+  const k = MDD.toKrw([1, 2, 3], [10, 10, 10], [1, 2, 3], [1000, null, 1000]);
+  assert.deepEqual(k.values, [10000, 0, 10000]);
+  assert.equal(MDD.analyze(k.days, k.values).summary.days, 2);
+});
+
+test('연도별 수익률: 해가 하나뿐이면 첫 종가 기준의 부분 연도 한 줄', () => {
+  const days = ['2020-03-02', '2020-06-01', '2020-09-01'].map(day);
+  const prices = [100, 80, 120];
+  const rows = MDD.yearly(days, prices, MDD.drawdown(prices));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].partial, true);
+  assert.ok(close(rows[0].return, 0.2));
+  assert.ok(close(rows[0].min_dd, -0.2));
+  assert.equal(rows[0].end_dd, 0);
+});
+
+test('기간 자르기: 시작일이 종료일보다 늦으면 빈 결과', () => {
+  const r = MDD.slice([10, 11, 12, 15], ['a', 'b', 'c', 'd'], 15, 11);
+  assert.deepEqual(r.days, []);
+  assert.deepEqual(r.values, []);
+});
