@@ -3,6 +3,8 @@
 
   const $ = (id) => document.getElementById(id);
   const MDD = window.MDD;
+  // 숫자·날짜·기간 표기는 format.js (순수 함수라 따로 테스트한다)
+  const { MINUS, pct, signedPct, money, int, spanParts, span, localISO, timeTicks } = window.FMT;
 
   // 'static' = GitHub Pages (미리 만든 data/ 파일), 'api' = 로컬 서버(app.py)로 아무 종목이나 조회
   const MODE = window.MDD_MODE === 'api' ? 'api' : 'static';
@@ -20,7 +22,6 @@
   };
   const EPISODE_MIN_DEPTH = -0.10;
   const YEARLY_CAP = 8;
-  const MINUS = '−';
 
   const state = {
     catalog: null, // static 모드의 data/index.json
@@ -63,56 +64,13 @@
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const norm = (s) => String(s || '').replace(/\s+/g, '').toUpperCase();
 
-  // 음수에는 진짜 빼기 기호(−)를 쓴다
-  function pct(v, digits = 1) {
-    if (v == null || !Number.isFinite(v)) return '–';
-    const s = Math.abs(v * 100).toFixed(digits);
-    return (v < 0 && Number(s) !== 0 ? MINUS : '') + s + '%';
-  }
-  const signedPct = (v, digits = 1) => (v > 0 && Number((v * 100).toFixed(digits)) !== 0 ? '+' : '') + pct(v, digits);
-
-  function money(v, cur) {
-    if (v == null || !Number.isFinite(v)) return '–';
-    const digits = cur === 'KRW' || cur === 'JPY' ? 0 : v < 1 ? 4 : 2;
-    if (!cur) return v.toLocaleString('ko-KR', { maximumFractionDigits: digits });
-    try {
-      return new Intl.NumberFormat('ko-KR', {
-        style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol',
-        minimumFractionDigits: digits, maximumFractionDigits: digits,
-      }).format(v);
-    } catch {
-      return `${v.toLocaleString('ko-KR', { maximumFractionDigits: digits })} ${cur}`;
-    }
-  }
-
-  const int = (n) => Number(n).toLocaleString('ko-KR');
   const fmtDay = (day) => (day == null ? '–' : MDD.dayToISO(day).replaceAll('-', '.'));
 
-  // 기간: 문자열('16년 5개월')과, 단위를 작게 쓴 노드 둘 다 만든다
-  function spanParts(days) {
-    if (days == null) return null;
-    if (days < 31) return [[days, '일']];
-    const months = Math.round(days / 30.44);
-    if (months < 12) return [[months, '개월']];
-    const y = Math.floor(months / 12);
-    const m = months % 12;
-    return m ? [[y, '년'], [m, '개월']] : [[y, '년']];
-  }
-  const span = (days) => {
-    const p = spanParts(days);
-    return p ? p.map(([n, u]) => `${n}${u}`).join(' ') : '–';
-  };
+  // 기간을 단위만 작게 쓴 노드로
   const spanNode = (days) => {
     const p = spanParts(days);
     return p ? p.flatMap(([n, u]) => [String(n), el('small', { text: u })]) : ['–'];
   };
-
-  function localISO(date) {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }
 
   function css(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -475,31 +433,6 @@
   }
 
   /* ---------- 차트 ---------- */
-
-  function timeTicks(min, max, width) {
-    const years = (max - min) / (365.25 * 864e5);
-    const maxTicks = clamp(Math.floor(width / 90), 3, 8);
-    const ticks = [];
-    if (years >= 2) {
-      const step = [1, 2, 5, 10, 20, 25, 50].find((st) => years / st <= maxTicks) || 50;
-      const startYear = new Date(min).getUTCFullYear();
-      for (let y = Math.ceil(startYear / step) * step; ; y += step) {
-        const t = Date.UTC(y, 0, 1);
-        if (t > max) break;
-        if (t >= min) ticks.push({ value: t });
-      }
-      return { ticks, mode: 'year' };
-    }
-    const months = years * 12;
-    const step = [1, 2, 3, 6].find((st) => months / st <= maxTicks) || 6;
-    const d0 = new Date(min);
-    for (let k = d0.getUTCFullYear() * 12 + d0.getUTCMonth(); ; k++) {
-      const t = Date.UTC(Math.floor(k / 12), k % 12, 1);
-      if (t > max) break;
-      if (t >= min && k % step === 0) ticks.push({ value: t });
-    }
-    return { ticks, mode: 'month' };
-  }
 
   const overlaps = (a, b) => !(a.right < b.left - 4 || a.left > b.right + 4 || a.bottom < b.top || a.top > b.bottom);
 
