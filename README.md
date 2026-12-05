@@ -55,6 +55,17 @@ GitHub Pages에 올려서 브라우저로 볼 수 있고, 내 PC에서 실행하
 적힌 카드가 미리보기로 보여요. 링크를 열면 바로 그 종목 화면으로 넘어가요. 카드는 배포 때마다 종목별로 다시 만들어요(`scripts/share_cards.py`,
 한글 글꼴은 Actions에서 나눔고딕을 설치해 써요). 폴더 이름은 데이터 파일 이름 규칙과 같아요(예: `GC=F` → `GC_F`, `^KS11` → `idx-KS11`).
 
+## 방문 집계(선택)
+
+지인이 실제로 쓰는지만 보고 싶다면 개인정보를 모으지 않는 [GoatCounter](https://www.goatcounter.com/)를 쓸 수 있어요(무료, 쿠키 없음).
+계정을 만들어 `<이름>.goatcounter.com` 주소를 받은 뒤 `site/index.html`의 `</body>` 바로 위에 한 줄을 넣으면 돼요.
+
+```html
+<script data-goatcounter="https://<이름>.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+```
+
+넣지 않으면 아무것도 집계하지 않아요. 이 저장소는 기본으로 넣지 않았어요.
+
 ## 종목 바꾸기
 
 `tickers.json`을 고쳐서 push하면 돼요. `label`은 화면에 보일 이름이에요(생략 가능).
