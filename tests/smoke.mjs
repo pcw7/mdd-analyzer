@@ -84,6 +84,11 @@ try {
   const codes = index.tickers.map((t) => t.code);
   const first = codes[0];
   const second = codes[1] || '';
+  // 3차 폰 성능: index.html 머리 스크립트가 처음 방문에 미리 받는 기본 종목·환율 파일이 목록 첫 종목과 같은지(어긋나면 미리받기가 헛돈다)
+  const html = await (await fetch(BASE)).text();
+  const pre = html.match(/files=\['([^']+)','([^']+)'\]/);
+  const t0 = index.tickers[0];
+  check('미리받기 기본 = 목록 첫 종목', !!pre && pre[1] === t0.file && pre[2] === ((index.fx || {})[t0.currency] || ''), pre ? `${pre[1]} · ${pre[2]}` : '머리 스크립트에 기본 파일 없음');
   check('종목 목록', codes.length > 0, `${codes.length}개`);
 
   await send('Page.navigate', { url: `${BASE}?q=${encodeURIComponent(first)}${second ? `&compare=${encodeURIComponent(second)}` : ''}` });

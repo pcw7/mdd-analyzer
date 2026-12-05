@@ -310,10 +310,21 @@
     }
   }
 
+  // 종목 가격과 환율을 함께 받는다. static 모드는 목록에 통화가 있어 환율 요청을 가격 요청과 같이 보낸다(3차 폰 성능: 사슬 한 단 줄임).
+  // getFx 는 실패하면 null 을 돌려주므로 먼저 보낸 약속이 버려져도 unhandled rejection 이 없다
+  async function getPricesAndFx(query) {
+    const entry = MODE === 'static' ? findEntry(query) : null;
+    const early = entry ? getFx(entry.currency) : null;
+    const raw = await getPrices(query);
+    const fx = early && entry.currency === raw.currency ? await early : await getFx(raw.currency);
+    return { raw, fx };
+  }
+
   async function loadCatalog() {
     if (MODE === 'api') return;
     try {
       state.catalog = await getJSON('data/index.json').then(checked(MDD.checkIndex));
+      savePrefetchHint();
     } catch (err) {
       const e = new Error(err.status === 404
         ? '아직 데이터가 없어요. python scripts/build_data.py 를 실행하거나, GitHub Actions 배포가 끝났는지 확인해 주세요.'
@@ -321,6 +332,23 @@
       e.retryable = !!err.retryable;
       throw e;
     }
+  }
+
+  // 3차 폰 성능: 다음 방문의 index.html 머리 스크립트가 데이터 파일을 미리 받을 수 있게, 목록(코드·심볼·이름 → [종목 파일, 환율 파일])과
+  // 기본으로 열 종목(핀 반영)을 남긴다. 핀을 바꾸면 기본 종목도 바뀌므로 saveWatchPrefs 에서도 다시 쓴다
+  const PREFETCH_KEY = 'mdd.prefetch';
+  function savePrefetchHint() {
+    if (MODE !== 'static' || !state.catalog) return;
+    try {
+      const fx = state.catalog.fx || {};
+      const map = {};
+      for (const e of state.catalog.tickers) {
+        const files = [e.file, fx[e.currency] || null];
+        for (const k of [e.code, e.symbol, e.label, e.name]) if (k) map[norm(k)] = files;
+      }
+      const list = entries();
+      localStorage.setItem(PREFETCH_KEY, JSON.stringify({ first: list.length ? norm(list[0].code) : '', map }));
+    } catch { /* 저장 못 해도 괜찮아요 */ }
   }
 
   // 첫 로드 카드 페이드: 한 번만. 최대 8개까지 28ms 간격(마지막 끝 약 400ms), 이후는 끝나면 클래스 제거
@@ -346,8 +374,7 @@
     $('result').setAttribute('aria-busy', 'true');
     let deferredDone = false;
     try {
-      const raw = await getPrices(q);
-      const fx = await getFx(raw.currency);
+      const { raw, fx } = await getPricesAndFx(q);
       if (my !== state.req) return false;
       await skelHold();
       if (my !== state.req) return false;
@@ -437,8 +464,7 @@
       state.cmp = null; state.cmpCode = ''; state.cmpNote = '';
     } else {
       try {
-        const raw = await getPrices(q);
-        const fx = await getFx(raw.currency);
+        const { raw, fx } = await getPricesAndFx(q);
         if (my !== state.cmpReq) return;
         state.cmp = { raw, fx };
         state.cmpCode = raw.code;
@@ -1015,6 +1041,7 @@
 
   function saveWatchPrefs() {
     try { localStorage.setItem(WATCH_KEY, JSON.stringify(watchPrefs)); } catch { /* 저장 못 해도 괜찮아요 */ }
+    savePrefetchHint(); // 핀이 바뀌면 다음 방문에 기본으로 열(미리 받을) 종목도 바뀐다
   }
 
   // 고정한 종목을 저장한 순서대로 앞에, 나머지는 목록 순서 그대로
@@ -2925,8 +2952,7 @@
     try {
       cache.clear();
       await loadCatalog();
-      const raw = await getPrices(state.raw.code);
-      const fx = await getFx(raw.currency);
+      const { raw, fx } = await getPricesAndFx(state.raw.code);
       if (my !== state.req) return;
       updateDataInfo();
       renderWatchlist();
