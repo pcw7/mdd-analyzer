@@ -196,6 +196,33 @@ def _sig(value: float, digits: int = 7) -> float | None:
     return float(f"{value:.{digits}g}")
 
 
+# 데이터 품질 검사: 최근 이 기간 안의 빠진 날과 급변만 본다 (옛날 공백은 늘 같아서 알릴 가치가 없다)
+QUALITY_WINDOW_DAYS = 400
+JUMP_LIMIT = {"CRYPTOCURRENCY": 0.5}  # 그 밖은 0.4
+GAP_LIMIT = {"CRYPTOCURRENCY": 2}  # 24시간 자산은 하루만 비어도 이상. 그 밖은 연휴를 감안해 7일
+
+
+def quality_warnings(days: list[int], close: list[float], kind: str) -> list[str]:
+    """빠진 날(공백)과 하루 급변(분할 미반영 의심)을 찾아 한글 경고 문장 목록으로 돌려준다."""
+    if len(days) < 2:
+        return []
+    date = lambda n: (EPOCH + pd.Timedelta(days=n)).date().isoformat()  # noqa: E731
+    gap_limit = GAP_LIMIT.get(kind, 7)
+    jump_limit = JUMP_LIMIT.get(kind, 0.4)
+    start = days[-1] - QUALITY_WINDOW_DAYS
+    out: list[str] = []
+    for i in range(1, len(days)):
+        if days[i] < start:
+            continue
+        gap = days[i] - days[i - 1]
+        if gap >= gap_limit:
+            out.append(f"{date(days[i - 1])} ~ {date(days[i])} 사이 {gap - 1}일이 비어 있어요")
+        prev, cur = close[i - 1], close[i]
+        if prev and cur and abs(cur / prev - 1) >= jump_limit:
+            out.append(f"{date(days[i])} 하루에 {cur / prev - 1:+.0%} 움직였어요 (분할 미반영 의심)")
+    return out
+
+
 def payload(symbol: str, df: pd.DataFrame, meta: dict) -> dict:
     """사이트와 로컬 서버가 함께 쓰는 종목 가격 JSON."""
     close = df["Close"]

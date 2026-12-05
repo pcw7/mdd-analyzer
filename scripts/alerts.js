@@ -42,8 +42,9 @@ function crossings(prevDd, curDd, levels) {
 }
 
 // 보낼 글. items: [{ label, code, cur, level: {name, level}, price, lastClose, dd }]
-function formatMessage(items, { date, site } = {}) {
-  if (!items.length) return '';
+// warnings: [{ code, label, text }] 빌드가 찾은 데이터 품질 경고 중 이번에 새로 생긴 것
+function formatMessage(items, { date, site, warnings = [] } = {}) {
+  if (!items.length && !warnings.length) return '';
   const lines = [`📉 MDD 분석기 알림${date ? ` (${date})` : ''}`];
   for (const it of items) {
     const who = it.label && it.label !== it.code ? `${it.label}(${it.code})` : it.code;
@@ -52,7 +53,14 @@ function formatMessage(items, { date, site } = {}) {
       + `기준가 ${FMT.money(it.price, it.cur)} · 현재 ${FMT.money(it.lastClose, it.cur)} (${FMT.pct(it.dd)})`,
     );
   }
-  if (site) lines.push(`${site}?code=${encodeURIComponent(items[0].code)}`);
+  if (site && items.length) lines.push(`${site}?code=${encodeURIComponent(items[0].code)}`);
+  if (warnings.length) {
+    lines.push('⚠ 데이터 점검');
+    for (const w of warnings) {
+      const who = w.label && w.label !== w.code ? `${w.label}(${w.code})` : w.code;
+      lines.push(`• ${who}: ${w.text}`);
+    }
+  }
   return lines.join('\n');
 }
 
@@ -61,9 +69,13 @@ function findAlerts(dataDir, prevIndex) {
   const index = JSON.parse(fs.readFileSync(path.join(dataDir, 'index.json'), 'utf8'));
   const prevByCode = new Map((prevIndex?.tickers || []).map((t) => [t.code, t]));
   const items = [];
+  const warnings = [];
   for (const t of index.tickers) {
     const prev = prevByCode.get(t.code);
     if (!prev) continue;
+    // 품질 경고는 이전 배포에 없던 문장만 보낸다 (같은 공백을 매일 되풀이하지 않게)
+    const seen = new Set(prev.warnings || []);
+    for (const text of t.warnings || []) if (!seen.has(text)) warnings.push({ code: t.code, label: t.label, text });
     const p = JSON.parse(fs.readFileSync(path.join(dataDir, t.file), 'utf8'));
     const r = MDD.analyze(p.d, p.close);
     const s = r.summary;
@@ -74,7 +86,7 @@ function findAlerts(dataDir, prevIndex) {
       });
     }
   }
-  return { items, generatedAt: index.generated_at };
+  return { items, warnings, generatedAt: index.generated_at };
 }
 
 async function readPrev(src) {
@@ -122,13 +134,13 @@ async function main() {
   }
   const prev = await readPrev(prevSrc);
   if (!prev) return 0;
-  const { items, generatedAt } = findAlerts(dataDir, prev);
-  if (!items.length) {
-    console.log('새로 기준 아래로 내려온 종목이 없어요.');
+  const { items, warnings, generatedAt } = findAlerts(dataDir, prev);
+  if (!items.length && !warnings.length) {
+    console.log('새로 기준 아래로 내려온 종목도, 새 데이터 경고도 없어요.');
     return 0;
   }
   const date = generatedAt ? generatedAt.slice(5, 10).replace('-', '.') : '';
-  const text = formatMessage(items, { date, site });
+  const text = formatMessage(items, { date, site, warnings });
   console.log(text);
   await sendTelegram(text);
   return 0;

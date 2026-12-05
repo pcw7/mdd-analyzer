@@ -58,3 +58,27 @@ test('findAlerts: 새 데이터와 이전 index.json을 비교한다', () => {
   assert.ok(Math.abs(items[1].price - 80) < 1e-9); // 100 × (1 − 0.2)
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('formatMessage: 데이터 경고만 있어도 보내고, 사이트 링크는 붙이지 않는다', () => {
+  const text = alerts.formatMessage([], {
+    date: '12.05', site: 'https://x/', warnings: [{ code: 'BTCUSD', label: '비트코인', text: '2026-12-01 ~ 2026-12-03 사이 1일이 비어 있어요' }],
+  });
+  assert.match(text, /⚠ 데이터 점검/);
+  assert.ok(text.includes('비트코인(BTCUSD): 2026-12-01 ~ 2026-12-03 사이 1일이 비어 있어요'));
+  assert.ok(!text.includes('https://x/'));
+});
+
+test('findAlerts: 이전 배포에 없던 경고만 고른다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdd-alerts-'));
+  const d = [20000, 20001, 20002];
+  const close = [100, 100, 100];
+  fs.writeFileSync(path.join(dir, 'A.json'), JSON.stringify({ d, close, type: 'EQUITY', currency: 'USD' }));
+  fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify({
+    generated_at: '2026-12-05T00:00:00+00:00',
+    tickers: [{ code: 'A', label: 'A', file: 'A.json', dd: 0, warnings: ['옛 경고', '새 경고'] }],
+  }));
+  const prev = { tickers: [{ code: 'A', dd: 0, warnings: ['옛 경고'] }] };
+  const { items, warnings } = alerts.findAlerts(dir, prev);
+  assert.equal(items.length, 0);
+  assert.deepEqual(warnings, [{ code: 'A', label: 'A', text: '새 경고' }]);
+});

@@ -386,3 +386,42 @@ def test_drop_unfinished_last_bar_when_bar_is_ahead_of_session(monkeypatch):
     df = _bars("2026-12-03", "2026-12-04")
     meta = {**_session("2026-12-03 00:00", "2026-12-03 23:59", tz), "regularMarketTime": pd.Timestamp("2026-12-03 18:29", tz=tz)}
     assert len(data.drop_unfinished_last_bar(df, meta)) == 1
+
+
+# ---------- 데이터 품질 검사 ----------
+
+
+def _day(iso):
+    return int((pd.Timestamp(iso) - data.EPOCH) // pd.Timedelta(days=1))
+
+
+def test_quality_warnings_gap_depends_on_asset_kind():
+    days = [_day("2026-11-27"), _day("2026-11-28"), _day("2026-12-04")]  # 5일 공백
+    close = [1.0, 1.0, 1.0]
+    assert data.quality_warnings(days, close, "EQUITY") == []  # 주식은 연휴일 수 있어 7일 미만은 넘어간다
+    crypto = data.quality_warnings(days, close, "CRYPTOCURRENCY")
+    assert len(crypto) == 1 and "2026-11-28 ~ 2026-12-04 사이 5일이 비어 있어요" in crypto[0]
+    days = [_day("2026-11-20"), _day("2026-11-28")]  # 7일 공백
+    assert len(data.quality_warnings(days, [1.0, 1.0], "ETF")) == 1
+
+
+def test_quality_warnings_jump_and_window():
+    days = [_day("2026-12-01"), _day("2026-12-02"), _day("2026-12-03")]
+    out = data.quality_warnings(days, [100.0, 55.0, 56.0], "EQUITY")
+    assert len(out) == 1 and out[0].startswith("2026-12-02 하루에 -45%")
+    assert data.quality_warnings(days, [100.0, 55.0, 56.0], "CRYPTOCURRENCY") == []  # 코인은 50%부터
+    # 400일보다 오래된 급변·공백은 보지 않는다
+    old = [_day("2020-01-01"), _day("2020-01-02"), _day("2026-12-02"), _day("2026-12-03")]
+    out = data.quality_warnings(old, [100.0, 50.0, 50.0, 50.0], "EQUITY")
+    assert all("하루에" not in w for w in out)  # 2020년 급변은 무시
+    assert len(out) == 1 and out[0].startswith("2020-01-02 ~ 2026-12-02")  # 창 안에서 끝나는 공백은 알린다
+
+
+def test_build_puts_warnings_in_index(monkeypatch, tmp_path):
+    idx = pd.to_datetime(["2026-11-20", "2026-11-28"])  # 7일 공백
+    df = pd.DataFrame({"Close": [1.0, 1.0], "Adj Close": [1.0, 1.0]}, index=idx)
+    monkeypatch.setattr(data, "load", lambda code: ("QQQ", df, {"currency": "USD", "instrumentType": "ETF"}))
+    monkeypatch.setattr(data, "load_fx", lambda cur: pd.Series([1300.0], index=pd.to_datetime(["2010-01-01"])))
+    build_data.build([{"code": "QQQ"}], out_dir=tmp_path / "data", sleep=lambda s: None)
+    index = strict_json((tmp_path / "data" / "index.json").read_text(encoding="utf-8"))
+    assert index["tickers"][0]["warnings"] == ["2026-11-20 ~ 2026-11-28 사이 7일이 비어 있어요"]

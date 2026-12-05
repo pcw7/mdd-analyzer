@@ -91,6 +91,9 @@ def _build_into(tickers: list[dict], out_dir: Path, sleep) -> dict:
             name = file_name(symbol)
             write_json(out_dir / name, p)
             last_close = p["close"][-1]
+            warnings = data.quality_warnings(p["d"], p["close"], p["type"])
+            for w in warnings:
+                print(f"⚠ {code}: {w}")
         except Exception as exc:
             failures.append((code, str(exc)))
             print(f"✗ {code}: {exc}")
@@ -109,6 +112,8 @@ def _build_into(tickers: list[dict], out_dir: Path, sleep) -> dict:
                 # 종목 목록에 보여줄 요약: 전체 기간 최고가 대비 현재 하락률
                 "last_close": last_close,
                 "dd": round(last_close / max(p["close"]) - 1, 6),
+                # 최근 데이터의 빠진 날·급변 경고 (없으면 빈 목록). 알림 스크립트가 새 경고만 골라 보낸다
+                "warnings": warnings,
             }
         )
         if p["currency"] and p["currency"] != "KRW":

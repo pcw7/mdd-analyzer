@@ -42,6 +42,9 @@ GitHub Pages에 올려서 브라우저로 볼 수 있고, 내 PC에서 실행하
    지인과 같이 받으려면 그룹을 만들어 봇을 넣고 그 그룹의 `chat.id`(음수)를 써요.
 3. 저장소의 **Settings → Secrets and variables → Actions**에 `TELEGRAM_BOT_TOKEN`과 `TELEGRAM_CHAT_ID`를 넣어요.
 
+빌드가 최근 400일 데이터에서 **빠진 날**(주식·ETF는 7일 이상, 코인은 2일 이상)이나 **하루 40% 넘는 급변**(코인은 50%, 분할 미반영 의심)을
+찾으면 같은 메시지 끝에 "⚠ 데이터 점검"으로 덧붙여요. 이전 배포에 없던 경고만 보내고, Actions 로그에도 `⚠` 줄로 남아요.
+
 시크릿이 없으면 보내지 않고 Actions 로그에 "보냈을 내용"만 남겨요. 기준은 사이트 기본값(−15 · −20 · −35%, 저점매수 구간)이에요.
 직접 돌려 보려면: `node scripts/alerts.js --prev https://pcw7.github.io/mdd-analyzer/data/index.json`
 
