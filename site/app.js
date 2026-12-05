@@ -1617,8 +1617,11 @@
   let terrainKind = null;  // 'mesh' | 'ridge'
   function loadTerrainKind() {
     try { const v = localStorage.getItem('mdd.terrain'); if (v === 'mesh' || v === 'ridge') return v; } catch { /* 없으면 자동 */ }
-    const small = window.innerWidth < 600, weak = (navigator.hardwareConcurrency || 8) <= 4;
-    return small || weak || RM.matches ? 'ridge' : 'mesh';
+    return lowEndDevice() || RM.matches ? 'ridge' : 'mesh';
+  }
+  // 작은 화면이거나 코어가 적으면 저사양으로 본다 (능선 기본, 산맥은 월 격자)
+  function lowEndDevice() {
+    return window.innerWidth < 600 || (navigator.hardwareConcurrency || 8) <= 4;
   }
   let terrainSeen = false, terrainSym = null, terrainRising = false, riseRaf = 0;
   let terrainVisible = true, terrainDirty = false;  // 화면 밖·탭 숨김이면 그리지 않고 dirty 만 표시
@@ -1679,7 +1682,8 @@
     for (const b of $('terrain-kind').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.kind === terrainKind));
     const sr = view.series;
     const nYears = new Date(sr.days[sr.days.length - 1] * 864e5).getUTCFullYear() - new Date(sr.days[0] * 864e5).getUTCFullYear() + 1;
-    const step = nYears * 53 > TERRAIN_MAX_WEEK_CELLS ? 'month' : 'week';
+    // 저사양 기기의 산맥은 월 격자(연도 x 12)로 줄인다 — 4배 감속 모바일에서 주 격자 render 가 15~22ms 였다
+    const step = nYears * 53 > TERRAIN_MAX_WEEK_CELLS || (terrainKind === 'mesh' && lowEndDevice()) ? 'month' : 'week';
     const grid = MDD.terrainGrid(sr.days, sr.dd, { step });
     hideTerrainTip();
     terrainGrid = grid;
