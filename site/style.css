@@ -259,9 +259,12 @@ body.loading #result { opacity: 0.5; transition: opacity 120ms ease; }
 .table { width: 100%; border-collapse: collapse; }
 .table th {
   height: 32px; padding: 0 8px; text-align: right; vertical-align: middle;
-  color: var(--faint); font-size: var(--fs-small); font-weight: 400; white-space: nowrap;
+  color: var(--muted); font-size: var(--fs-small); font-weight: 500; white-space: nowrap;
   border-bottom: 1px solid var(--border);
 }
+:where(.table td) { color: var(--muted); }
+/* 핵심 열만 진하게 */
+:where(.table td:first-child, #ladder-table td:nth-child(7), #dist td:nth-child(2), #dist td:nth-child(3), #episodes td:nth-child(2), #yearly td:nth-child(3)) { color: var(--text); }
 .table td {
   height: var(--row); padding: 0 8px; text-align: right; vertical-align: middle; white-space: nowrap;
   border-bottom: 1px solid var(--rule);
@@ -269,6 +272,8 @@ body.loading #result { opacity: 0.5; transition: opacity 120ms ease; }
 .table tr:last-child td { border-bottom: 0; }
 .table th:first-child, .table td:first-child { text-align: left; }
 .table td.quiet { color: var(--faint); }
+.table td.gain { color: var(--positive); }
+.table td.loss { color: var(--negative); }
 .table tr.current td { background: var(--active); }
 .table tr.beyond td { color: var(--faint); }
 .table strong { font-weight: 500; }
@@ -283,7 +288,10 @@ body.loading #result { opacity: 0.5; transition: opacity 120ms ease; }
 
 /* 회복률: 얇은 회색 막대 + 기준선 눈금 */
 .meter { position: relative; display: inline-block; width: 48px; height: 3px; margin-right: 8px; vertical-align: middle; border-radius: 0; background: var(--raised); }
-.meter > span { position: absolute; inset: 0 auto 0 0; border-radius: 0 999px 999px 0; background: var(--faint); }
+.meter > span { position: absolute; inset: 0 auto 0 0; border-radius: 0 999px 999px 0; background: var(--control); }
+/* 비교 중에는 막대 없이 숫자만(폭 확보) */
+#dist.cmp .meter { display: none; }
+#dist.cmp th, #dist.cmp td { padding: 0 2px; }
 .meter > i { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--text); }
 tr.buy .meter > span { background: var(--accent); }
 
@@ -364,6 +372,7 @@ tr.buy .meter > span { background: var(--accent); }
   .level:first-child { padding-top: 2px; }
 
   /* 넓은 표는 카드 안에서만 옆으로 밀리고, 첫 열은 고정 */
+  .table td { height: 32px; }
   .table th:first-child, .table td:first-child { position: sticky; left: 0; background: var(--surface); }
   .table tr.current td:first-child { background: var(--active); }
 }

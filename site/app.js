@@ -903,7 +903,7 @@
       el('th', { text: '고점 대비' }),
       el('th', { text: '가격' }),
       el('th', { text: '회복률' }),
-      cmpRows ? el('th', { text: '회복률(비교)', title: `${cmpData.name} · 두 종목이 함께 있는 기간 기준` }) : null,
+      cmpRows ? el('th', { text: '비교', title: `${cmpData.name} · 두 종목이 함께 있는 기간 기준` }) : null,
       el('th', { text: '조건일' }),
       el('th', { text: '구간 일수' }),
       el('th', { text: '비중' })));
@@ -922,13 +922,14 @@
             el('span', { style: { width: `${r.cum_pct * 100}%` } }),
             el('i', { style: { left: `${base * 100}%` } })),
           pct(r.cum_pct)),
-        cmpRows ? el('td', {}, pct((cmpRows.find((x) => x.level === r.level) || {}).cum_pct),
-          cmpBuy && r.level === cmpBuy.level ? pill('비교 저점매수') : null) : null,
+        cmpRows ? el('td', { title: cmpBuy && r.level === cmpBuy.level ? `${cmpData.name} 저점매수 기준` : null },
+          cmpBuy && r.level === cmpBuy.level ? el('strong', { text: pct((cmpRows.find((x) => x.level === r.level) || {}).cum_pct) }) : pct((cmpRows.find((x) => x.level === r.level) || {}).cum_pct)) : null,
         el('td', { text: int(r.days) }),
         el('td', { class: r.bucket_days ? null : 'quiet', text: int(r.bucket_days) }),
         el('td', { class: r.bucket_days ? null : 'quiet', text: pct(r.bucket_pct) }));
     }));
 
+    $('dist').classList.toggle('cmp', !!cmpRows);
     $('dist').replaceChildren(head, body);
     const last = shown[shown.length - 1];
     $('dist-note').textContent = last && last.level > -100
@@ -998,11 +999,11 @@
     const nums = fills.filter((f) => f.name.startsWith('기준')).map((f) => f.name.slice(2));
     const out = nums.length ? [`기준${nums.join('·')}`] : [];
     if (fills.some((f) => f.name === '저점매수')) out.push('저점매수');
-    return out.join('·') || '—';
+    return out.join('·') || '–';
   }
 
   function retCell(v) {
-    if (v == null) return el('td', { class: 'quiet', text: '—' });
+    if (v == null) return el('td', { class: 'quiet', text: '–' });
     return el('td', { class: v > 0.00049 ? 'gain' : v < -0.00049 ? 'loss' : null, text: signedPct(v) });
   }
 
@@ -1075,8 +1076,8 @@
       el('td', { text: fmtDay(r.peak_day) }),
       el('td', { text: pct(r.depth) }),
       el('td', { text: fillNames(r.fills) }),
-      el('td', { class: r.fills.length ? null : 'quiet', text: r.fills.length ? money(r.avg_price, cur) : '—' }),
-      el('td', { class: r.fills.length ? null : 'quiet', text: r.fills.length ? money(r.invested, cur) : '—' }),
+      el('td', { class: r.fills.length ? null : 'quiet', text: r.fills.length ? money(r.avg_price, cur) : '–' }),
+      el('td', { class: r.fills.length ? null : 'quiet', text: r.fills.length ? money(r.invested, cur) : '–' }),
       el('td', { text: r.recovered ? fmtDay(r.eval_day) : `진행 중(${fmtDay(r.eval_day)})` }),
       retCell(r.ladder_return), retCell(r.lump_return), retCell(r.dca_return))));
     table.replaceChildren(head, body);
@@ -1134,7 +1135,7 @@
       return el('tr', {},
         el('td', { text: label }),
         el('td', { text: money(r.close, cur) }),
-        el('td', { text: signedPct(r.return) }),
+        retCell(r.return),
         el('td', { text: pct(r.min_dd) }),
         el('td', { class: r.end_dd > -0.0005 ? 'quiet' : null, text: pct(r.end_dd) }));
     }));
