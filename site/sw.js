@@ -1,6 +1,6 @@
 // 서비스 워커: 네트워크 먼저, 실패하면 마지막으로 받아 둔 캐시를 쓴다. 경로는 모두 상대 경로(GitHub Pages 하위 폴더 대응).
 // 앱 파일을 바꿔 배포할 때는 VERSION을 올려 옛 캐시를 지운다.
-const VERSION = 'v2'; // 디자인 업그레이드(2026-12-05) 반영
+const VERSION = 'v3'; // 디자인 6단계(다크 기본·히어로 띠·스파크라인, 2026-12-05) 반영
 const CACHE = `mdd-${VERSION}`;
 const CHART_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
 const SHELL = [
