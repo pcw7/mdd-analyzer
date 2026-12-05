@@ -125,9 +125,9 @@
 - 검증: 용어 5개가 첫 등장 자리에 있는지 스모크, 글자 대비.
 
 ### 4단계 — 로고 마크 · 아이콘 한 벌
-- [ ] **▽ 마크 SVG** (S): 굵은 외곽선 삼각형 하나(16px 에서 안쪽 2px 이상). 사이드바·폰 바의 "▽ MDD 분석기" 를 SVG 마크 + 글자로. 다크·라이트는 색 두 개만
+- [x] **▽ 마크 SVG** (S, 조사 때 잘못 봤다 — 사이드바 마크는 이미 인라인 SVG(최고가 선 + V 낙폭)였고 유니코드가 아니다. 그래서 마크는 그대로 두고 "지금" 청록 점만 더했고, 아이콘 쪽을 이 마크에 맞췄다): 굵은 외곽선 삼각형 하나(16px 에서 안쪽 2px 이상). 사이드바·폰 바의 "▽ MDD 분석기" 를 SVG 마크 + 글자로. 다크·라이트는 색 두 개만
   (면색과 청록).
-- [ ] **파비콘·앱 아이콘** (S): `<link rel="icon">` ICO 먼저 SVG(prefers-color-scheme) 다음 → `/favicon.ico` 404 해소. `apple-touch-icon` 180 불투명.
+- [x] **파비콘·앱 아이콘** (S): `<link rel="icon">` ICO 먼저 SVG(prefers-color-scheme) 다음 → `/favicon.ico` 404 해소. `apple-touch-icon` 180 불투명.
   manifest `purpose` 를 any/maskable 로 분리, maskable 은 반지름 40% 원 안. 공유 카드(5단계)와 같은 마크.
 - 검증: 16px·32px 비트맵 캡처, 다크/라이트 탭 캡처, Lighthouse 권장사항 96 → 100, 스모크에 icon 링크 존재.
 

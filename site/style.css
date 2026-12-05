@@ -115,6 +115,7 @@ button, input { font: inherit; color: inherit; }
 .mark { width: 22px; height: 22px; flex: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .mark-ath { stroke: var(--faint); stroke-width: 1.5; }
 .mark-curve { stroke: var(--text); stroke-width: 2; }
+.mark-now { fill: var(--accent-color); } /* 3차 4단계: 마크의 "지금" 점. 아이콘·파비콘·공유 카드와 같은 마크 */
 .brand-name { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
 .sheet-close { display: none; }
 .scope { margin: 6px 8px 0; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
