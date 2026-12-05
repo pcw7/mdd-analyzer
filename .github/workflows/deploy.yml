@@ -37,7 +37,7 @@ jobs:
           node-version: "22"
 
       - name: 패키지 설치
-        # 잠금 파일(버전·해시 고정)로 설치한다. 갱신 방법은 README "의존성 고정과 갱신"
+        # 잠금 파일(버전·해시 고정)로 설치한다. 갱신 방법은 docs/OPERATIONS.md "의존성 고정과 갱신"
         run: pip install --require-hashes -r requirements.lock
 
       - name: 테스트
@@ -133,7 +133,7 @@ jobs:
 
       - name: 매수 기준 진입 알림 (텔레그램)
         # 보관해 둔 이전 index.json 과 새 데이터를 비교해 기준1~3·저점매수 구간 아래로 '새로' 내려온 종목만 알린다.
-        # TELEGRAM_BOT_TOKEN·TELEGRAM_CHAT_ID 시크릿이 없으면 보내지 않고 로그에만 남긴다. (README 참고)
+        # TELEGRAM_BOT_TOKEN·TELEGRAM_CHAT_ID 시크릿이 없으면 보내지 않고 로그에만 남긴다. (docs/OPERATIONS.md 참고)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
