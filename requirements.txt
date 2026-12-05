@@ -1,4 +1,5 @@
-flask>=3.0
-pandas>=2.0
-yfinance>=0.2.50
-pytest>=8.0
+# 상한을 둔 이유: 특히 yfinance는 큰 버전이 바뀌면 자주 깨지는데, 배포가 매일 최신 버전을 설치한다.
+flask>=3.0,<4
+pandas>=2.0,<4
+yfinance>=1.7,<2
+pytest>=8.0,<10
