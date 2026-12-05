@@ -1252,7 +1252,7 @@
       if (rowOf(e)) setHighlight(null);
     });
     document.addEventListener('click', (e) => {
-      const simRow = e.target.closest ? e.target.closest('#ladder-table tbody tr[data-from]') : null;
+      const simRow = e.target.closest ? e.target.closest('#ladder-table tbody tr[data-from], #dist tbody tr[aria-expanded]') : null;
       if (simRow && window.matchMedia('(max-width: 860px)').matches) {
         const open = !simRow.classList.contains('open');
         simRow.classList.toggle('open', open);
@@ -2033,11 +2033,12 @@
       el('th', { text: '구간 일수' }),
       el('th', { text: '비중' })));
 
-    const body = el('tbody', {}, shown.map((r) => {
+    const body = el('tbody', {}, shown.flatMap((r) => {
       const isBuy = buy && r.level === buy.level;
       const isCurrent = current && r.level === current.level;
       const cls = [isBuy ? 'buy' : '', isCurrent ? 'current' : ''].filter(Boolean).join(' ');
-      return el('tr', { class: cls || null },
+      const cmpVal = cmpRows ? pct((cmpRows.find((x) => x.level === r.level) || {}).cum_pct) : null;
+      const main = el('tr', { class: cls || null, 'aria-expanded': 'false' },
         el('td', {}, r.level === 0 ? '0% 최고가' : pct(r.level / 100, 0),
           isCurrent ? pill(`현재 ${pct(s.current_dd)}`) : null,
           isBuy ? pill('저점매수', true) : null),
@@ -2052,6 +2053,14 @@
         el('td', { text: int(r.days) }),
         el('td', { class: r.bucket_days ? null : 'quiet', text: int(r.bucket_days) }),
         el('td', { class: r.bucket_days ? null : 'quiet', text: pct(r.bucket_pct) }));
+      // 모바일에서는 핵심 열(고점 대비·가격·회복률)만 보이고, 행을 누르면 나머지가 아래에 펼쳐진다(.sim-detail, 시뮬 표와 같은 방식)
+      const detail = el('tr', { class: 'sim-detail' }, el('td', { colspan: cmpRows ? '7' : '6' },
+        el('div', { class: 'sim-detail-body' }, el('dl', {},
+          cmpRows ? detailItem(`비교 ${cmpData.name}`, cmpVal) : null,
+          detailItem('조건일', int(r.days)),
+          detailItem('구간 일수', int(r.bucket_days)),
+          detailItem('비중', pct(r.bucket_pct))))));
+      return [main, detail];
     }));
 
     $('dist').classList.toggle('cmp', !!cmpRows);
@@ -2360,7 +2369,6 @@
     const head = el('thead', {}, el('tr', {},
       ['고점일', '깊이', '체결', '평단', '투입액', '평가일', '분할매수', '일시매수', '월적립(12개월)'].map((h) => el('th', { text: h }))));
     // 모바일에서는 핵심 열(고점일·깊이·체결·분할매수)만 보이고, 행을 누르면 나머지가 아래에 펼쳐진다(.sim-detail)
-    const detailItem = (label, value) => el('div', {}, el('dt', { text: label }), el('dd', {}, value));
     const simAll = [...sim.rows].reverse();
     const simList = state.showAllSim ? simAll : simAll.slice(0, PREVIEW_ROWS);
     setMore('sim-more', simAll.length, PREVIEW_ROWS, state.showAllSim);
@@ -2389,6 +2397,11 @@
     now.textContent = ongoing
       ? `지금 진행 중인 하락에서는 ${fillNames(ongoing.fills)}가 체결돼 평단 ${money(ongoing.avg_price, cur)}, 현재 수익률 ${signedPct(ongoing.ladder_return)}예요.`
       : '';
+  }
+
+  // 모바일 펼침 행(.sim-detail)의 항목 하나: 이름(dt)과 값(dd)
+  function detailItem(label, value) {
+    return el('div', {}, el('dt', { text: label }), el('dd', {}, value));
   }
 
   function renderEpisodes(view) {

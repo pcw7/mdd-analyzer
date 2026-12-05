@@ -729,3 +729,17 @@ body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padd
   .info::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
   .check { min-height: 44px; }
 }
+
+/* ---------- 폰 표: 하락 사다리는 핵심 열만(나머지는 행을 눌러 펼침), 하락장 기록은 날짜 칸을 두 줄로 접어 네 열이 다 보이게 ---------- */
+@media (max-width: 860px) {
+  #dist th:nth-child(n+4), #dist td:nth-child(n+4) { display: none; }
+  #dist th, #dist td { padding-left: 4px; padding-right: 4px; }
+  #dist tbody tr[aria-expanded] { cursor: pointer; }
+  #dist tbody tr[aria-expanded] td:first-child::before { content: '+'; display: inline-block; width: 1.2ch; color: var(--faint); }
+  #dist tbody tr.open td:first-child::before { content: '−'; }
+  #dist .sim-detail { display: table-row; }
+  #dist .sim-detail td { display: table-cell; padding: 0; height: auto; text-align: left; white-space: normal; border-bottom: 1px solid var(--rule); min-width: 0; position: static; }
+  #dist tr:last-child td { border-bottom: 0; }
+  #dist tr.open > td { border-bottom-color: transparent; }
+  #episodes td:first-child { white-space: normal; max-width: 12ch; line-height: 1.3; }
+}
