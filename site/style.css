@@ -272,6 +272,12 @@ body.vt #result { transition: none; }
 }
 .scroll-hint.more-right::after { opacity: 1; }
 .table-wrap { overflow-x: auto; }
+/* 첫 열 고정: 가로로 밀 때 행 이름이 남는다. 밀린 뒤에만 오른쪽 1px 선 */
+.table th:first-child, .table td:first-child { position: sticky; left: 0; z-index: 1; background-color: var(--surface); }
+.scroll-hint.scrolled .table th:first-child, .scroll-hint.scrolled .table td:first-child {
+  background-image: linear-gradient(var(--border), var(--border)); background-repeat: no-repeat; background-position: right top; background-size: 1px 100%;
+}
+.sim-detail { display: none; }
 #episodes th, #episodes td, #dist th, #dist td { padding: 0 4px; }
 .table { width: 100%; border-collapse: collapse; }
 .table th {
@@ -292,10 +298,10 @@ body.vt #result { transition: none; }
 .table td.gain { color: var(--positive); }
 .table td.loss { color: var(--negative); }
 .table td { transition: background-color var(--t-fast) var(--ease); }
-.table tbody tr:not(.current):not(.linked):not(.empty-row):hover td { background: var(--raised); }
-.table tr.current td { background: var(--active); }
-.table tr.linked td { background: var(--raised); }
-.table tr.current.linked td { background: var(--active); }
+.table tbody tr:not(.current):not(.linked):not(.empty-row):not(.sim-detail):hover td { background-color: var(--raised); }
+.table tr.current td, .table tr.current + .sim-detail td { background-color: var(--active); }
+.table tr.linked td, .table tr.linked + .sim-detail td { background-color: var(--raised); }
+.table tr.current.linked td, .table tr.current.linked + .sim-detail td { background-color: var(--active); }
 .table tr.beyond td { color: var(--faint); }
 .table strong { font-weight: 500; }
 .table .empty-row td { color: var(--muted); text-align: left; white-space: normal; height: 48px; }
@@ -409,7 +415,39 @@ html.theme-switching, html.theme-switching *, html.theme-switching *::before, ht
   transition: background-color var(--t-base) var(--ease), color var(--t-base) var(--ease), border-color var(--t-base) var(--ease) !important;
 }
 
+@media (max-width: 860px) {
+  /* 숫자 열 최소 폭(줄바꿈 방지), 첫 열은 날짜가 들어갈 폭 */
+  .table th, .table td { white-space: nowrap; }
+  .table th, .table td { padding-left: 6px; padding-right: 6px; }
+  .table th:not(:first-child), .table td:not(:first-child) { min-width: 6ch; }
+  .table th:first-child, .table td:first-child { min-width: 9ch; }
+  /* 스크롤되는 표에는 첫 한 번만 머리글 위에 "옆으로" 안내 */
+  .scroll-hint.more-right:not(.seen)::before {
+    content: '→ 옆으로'; display: block; padding: 0 8px 2px; text-align: right; color: var(--faint); font-size: 12px; line-height: 16px;
+  }
+  .scroll-hint::after { width: 40px; }
+  /* 분할매수 시뮬레이션: 핵심 열만, 나머지는 행을 눌러 펼침 */
+  #ladder-table th:nth-child(n+4):nth-child(-n+6), #ladder-table td:nth-child(n+4):nth-child(-n+6),
+  #ladder-table th:nth-child(n+8), #ladder-table td:nth-child(n+8) { display: none; }
+  #ladder-table th, #ladder-table td { padding-left: 4px; padding-right: 4px; }
+  #ladder-table tbody tr[data-from] { cursor: pointer; }
+  #ladder-table tbody tr[data-from] td:first-child::before { content: '+'; display: inline-block; width: 1.2ch; color: var(--faint); }
+  #ladder-table tbody tr.open td:first-child::before { content: '−'; }
+  #ladder-table .sim-detail { display: table-row; }
+  #ladder-table .sim-detail td { padding: 0; height: auto; text-align: left; white-space: normal; border-bottom: 1px solid var(--rule); min-width: 0; position: static; }
+  #ladder-table tr:last-child td { border-bottom: 0; }
+  #ladder-table tr.open > td { border-bottom-color: transparent; }
+  .sim-detail-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--t-fast) var(--ease); }
+  tr.open + .sim-detail .sim-detail-body { grid-template-rows: 1fr; }
+  .sim-detail-body > dl { overflow: hidden; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; padding: 0 8px; }
+  tr.open + .sim-detail .sim-detail-body > dl { padding: 4px 8px 12px; }
+  .sim-detail dt { color: var(--faint); font-size: var(--fs-small); }
+  .sim-detail dd { color: var(--text); font-variant-numeric: tabular-nums; }
+  .sim-detail dd .gain { color: var(--positive); }
+  .sim-detail dd .loss { color: var(--negative); }
+}
 @media (prefers-reduced-motion: reduce) {
+  .sim-detail-body { transition: none; }
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 

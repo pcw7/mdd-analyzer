@@ -738,6 +738,12 @@
       if (rowOf(e)) setHighlight(null);
     });
     document.addEventListener('click', (e) => {
+      const simRow = e.target.closest ? e.target.closest('#ladder-table tbody tr[data-from]') : null;
+      if (simRow && window.matchMedia('(max-width: 860px)').matches) {
+        const open = !simRow.classList.contains('open');
+        simRow.classList.toggle('open', open);
+        simRow.setAttribute('aria-expanded', String(open));
+      }
       if (e.pointerType === 'mouse') return;
       const r = rowOf(e);
       if (r && r !== tapped) { tapped = r; setHighlight(+r.dataset.from, +r.dataset.to); return; }
@@ -1389,14 +1395,27 @@
 
     const head = el('thead', {}, el('tr', {},
       ['고점일', '깊이', '체결', '평단', '투입액', '평가일', '분할매수', '일시매수', '월적립(12개월)'].map((h) => el('th', { text: h }))));
-    const body = el('tbody', {}, [...sim.rows].reverse().map((r) => el('tr', { ...rangeAttrs(view, r.peak_day), class: r.recovered ? null : 'current' },
-      el('td', { text: fmtDay(r.peak_day) }),
-      el('td', { text: pct(r.depth) }),
-      el('td', { text: fillNames(r.fills) }),
-      el('td', { class: r.fills.length ? null : 'quiet', text: r.fills.length ? money(r.avg_price, cur) : '–' }),
-      el('td', { class: r.fills.length ? null : 'quiet', text: r.fills.length ? money(r.invested, cur) : '–' }),
-      el('td', { text: r.recovered ? fmtDay(r.eval_day) : `진행 중(${fmtDay(r.eval_day)})` }),
-      retCell(r.ladder_return), retCell(r.lump_return), retCell(r.dca_return))));
+    // 모바일에서는 핵심 열(고점일·깊이·체결·분할매수)만 보이고, 행을 누르면 나머지가 아래에 펼쳐진다(.sim-detail)
+    const detailItem = (label, value) => el('div', {}, el('dt', { text: label }), el('dd', {}, value));
+    const body = el('tbody', {}, [...sim.rows].reverse().flatMap((r) => {
+      const filled = r.fills.length > 0;
+      const main = el('tr', { ...rangeAttrs(view, r.peak_day), class: r.recovered ? null : 'current', 'aria-expanded': 'false' },
+        el('td', { text: fmtDay(r.peak_day) }),
+        el('td', { text: pct(r.depth) }),
+        el('td', { text: fillNames(r.fills) }),
+        el('td', { class: filled ? null : 'quiet', text: filled ? money(r.avg_price, cur) : '–' }),
+        el('td', { class: filled ? null : 'quiet', text: filled ? money(r.invested, cur) : '–' }),
+        el('td', { text: r.recovered ? fmtDay(r.eval_day) : `진행 중(${fmtDay(r.eval_day)})` }),
+        retCell(r.ladder_return), retCell(r.lump_return), retCell(r.dca_return));
+      const detail = el('tr', { class: 'sim-detail' }, el('td', { colspan: '9' },
+        el('div', { class: 'sim-detail-body' }, el('dl', {},
+          detailItem('평단', filled ? money(r.avg_price, cur) : '–'),
+          detailItem('투입액', filled ? money(r.invested, cur) : '–'),
+          detailItem('평가일', r.recovered ? fmtDay(r.eval_day) : `진행 중(${fmtDay(r.eval_day)})`),
+          detailItem('일시매수', r.lump_return == null ? '–' : retSpan(r.lump_return)),
+          detailItem('월적립(12개월)', r.dca_return == null ? '–' : retSpan(r.dca_return))))));
+      return [main, detail];
+    }));
     table.replaceChildren(head, body);
 
     const ongoing = sim.rows.find((r) => !r.recovered && r.fills.length);
@@ -1504,6 +1523,8 @@
     for (const box of document.querySelectorAll('.scroll-hint')) {
       const wrap = box.firstElementChild;
       box.classList.toggle('more-right', wrap.scrollWidth - wrap.clientWidth - wrap.scrollLeft > 1);
+      box.classList.toggle('scrolled', wrap.scrollLeft > 0);
+      if (wrap.scrollLeft > 4) box.classList.add('seen'); // "옆으로" 안내는 한 번 밀어 보면 다시 나오지 않는다
     }
   }
 
