@@ -1312,6 +1312,10 @@
 
   // 크로스헤어: 세로 점선 + 날짜 칩(x축) + 값 칩(y축) + 점. 마우스·터치 모두 즉시 반응, 애니메이션 없음.
   // 한 줄 안내는 opts.onChange 로 HTML 요소에 쓴다(내장 툴팁은 끈다). 손가락을 떼면 즉시 지운다.
+  // 터치(2차 디자인 6단계-2): 바로 십자선을 띄우지 않고 250ms 길게 누르면(또는 그 뒤 움직이면) 띄운다.
+  // 짧게 긋는 건 세로 스크롤(canvas 는 touch-action: pan-y)이라 십자선이 스크롤을 가로채지 않는다
+  const HOLD_MS = 250;
+  const hold = { active: false, timer: 0, x: 0, y: 0, lastTouch: 0 };
   const crosshairPlugin = {
     id: 'crosshair',
     afterEvent(ch, args, opts) {
@@ -1323,18 +1327,40 @@
         opts.onChange(null);
         args.changed = true;
       };
+      // 좌표 → 가장 가까운 점. 바뀌었으면 true
+      const setAt = (x, y) => {
+        const a = ch.chartArea;
+        if (x == null || x < a.left || x > a.right || y < a.top || y > a.bottom) { clear(); return false; }
+        const xv = ch.scales.x.getValueForPixel(x);
+        const i = nearestIndex(opts.pts, xv);
+        const j = opts.cmpPts ? nearestIndex(opts.cmpPts, xv) : -1;
+        if (ch.$cross && ch.$cross.i === i && ch.$cross.j === j) return false;
+        ch.$cross = { i, j };
+        opts.onChange(opts.pts[i], j >= 0 ? opts.cmpPts[j] : null);
+        return true;
+      };
       if (brush.active) { if (ch.$cross) { ch.$cross = null; args.changed = true; } return; }
-      if (e.type === 'mouseout' || e.type === 'touchend' || e.type === 'touchcancel') { clear(); return; }
-      if (e.type !== 'mousemove' && e.type !== 'touchstart' && e.type !== 'touchmove') return;
-      const a = ch.chartArea;
-      if (e.x == null || e.x < a.left || e.x > a.right || e.y < a.top || e.y > a.bottom) { clear(); return; }
-      const xv = ch.scales.x.getValueForPixel(e.x);
-      const i = nearestIndex(opts.pts, xv);
-      const j = opts.cmpPts ? nearestIndex(opts.cmpPts, xv) : -1;
-      if (ch.$cross && ch.$cross.i === i && ch.$cross.j === j) return;
-      ch.$cross = { i, j };
-      opts.onChange(opts.pts[i], j >= 0 ? opts.cmpPts[j] : null);
-      args.changed = true;
+      // Chart.js 는 touchstart/move/end 를 mousedown/mousemove/mouseup 으로 바꿔 넘기므로, 원래 DOM 이벤트 종류(native.type)로 터치를 가른다
+      const nt = (e.native && e.native.type) || e.type;
+      if (nt.startsWith('touch')) {
+        hold.lastTouch = Date.now();
+        if (nt === 'touchend' || nt === 'touchcancel') { clearTimeout(hold.timer); hold.active = false; clear(); return; }
+        if (nt === 'touchstart') {
+          hold.active = false; hold.x = e.x; hold.y = e.y;
+          clearTimeout(hold.timer);
+          hold.timer = setTimeout(() => { hold.active = true; if (setAt(hold.x, hold.y)) ch.draw(); }, HOLD_MS);
+          return;
+        }
+        // touchmove: 길게 누르기 전에 8px 넘게 움직이면 스크롤이므로 취소, 누른 뒤에는 손가락을 따라간다
+        if (!hold.active) { if (Math.hypot(e.x - hold.x, e.y - hold.y) > 8) clearTimeout(hold.timer); return; }
+        if (setAt(e.x, e.y)) args.changed = true;
+        return;
+      }
+      // 터치 뒤에 브라우저가 흉내 내는 마우스 이벤트(호환 이벤트)는 무시한다 — 아니면 탭만 해도 십자선이 뜬다
+      if (Date.now() - hold.lastTouch < 700 || (e.native && e.native.sourceCapabilities && e.native.sourceCapabilities.firesTouchEvents)) return;
+      if (e.type === 'mouseout') { clear(); return; }
+      if (e.type !== 'mousemove') return;
+      if (setAt(e.x, e.y)) args.changed = true;
     },
     afterDatasetsDraw(ch, _args, opts) {
       const cr = ch.$cross;
