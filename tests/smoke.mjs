@@ -94,6 +94,24 @@ try {
   await ev(`document.querySelector('#presets button[data-years="5"]').click()`);
   check('프리셋 5년', await waitFor(`document.getElementById('start').value !== '' && document.querySelector('#presets button[data-years="5"]').getAttribute('aria-pressed') === 'true' && !document.getElementById('result').hidden`, 5000));
 
+  // 2차 디자인("한 색 장부"): 기간 칩에 수익률, 히어로의 등락 한 쌍·낙폭 자, 폰 미니 히어로 단추, 차트의 끝값 칩 여백
+  const d2 = await ev(`(() => {
+    const periods = [...document.querySelectorAll('#presets .period')];
+    const rets = periods.filter((b) => b.querySelector('.period-ret') && b.querySelector('.period-ret').textContent.trim().length > 1);
+    const ch = Chart.getChart('chart');
+    return {
+      periods: periods.length, rets: rets.length,
+      pair: document.getElementById('hero-pair').textContent.trim().length > 0,
+      ruler: !!document.querySelector('#ruler .ruler-now') && document.querySelectorAll('#ruler .ruler-line').length === 1,
+      mini: !!document.getElementById('phonebar-mini'),
+      pad: ch.options.layout.padding.right >= 40,
+      twoParts: ch.data.datasets.length >= 2 && ch.data.datasets[0].hideInLegend === true,
+    };
+  })()`);
+  check('기간 칩 8개 + 수익률', d2.periods >= 9 && d2.rets >= 6, `${d2.periods}칩, 수익률 ${d2.rets}개`);
+  check('히어로 등락 한 쌍·낙폭 자·미니 히어로', d2.pair && d2.ruler && d2.mini, JSON.stringify({ pair: d2.pair, ruler: d2.ruler, mini: d2.mini }));
+  check('차트 과거/지금 두 구간 + 끝값 칩 여백', d2.twoParts && d2.pad, JSON.stringify({ twoParts: d2.twoParts, pad: d2.pad }));
+
   for (const mode of ['price', 'overlay', 'dd']) {
     await ev(`document.querySelector('#chart-mode button[data-mode="${mode}"]').click()`);
     await sleep(350);
