@@ -21,7 +21,7 @@
     FUTURE: '선물', MUTUALFUND: '펀드', CURRENCY: '환율',
   };
   const EPISODE_MIN_DEPTH = -0.10;
-  const YEARLY_CAP = 8;
+  const PREVIEW_ROWS = 5; // 표는 5행만 미리 보여 주고 "전체 보기"로 펼친다
 
   function loadChartMode() {
     try { return localStorage.getItem('mdd.chartMode') === 'price' ? 'price' : 'dd'; } catch { return 'dd'; }
@@ -43,6 +43,8 @@
     ddByCode: {}, // api 모드: 불러온 종목의 현재 하락률
     showAllEpisodes: false,
     showAllYears: false,
+    showAllLadder: false,
+    showAllSim: false, // 펼침 상태는 종목을 바꿔도 유지, 새로 고침하면 초기화
     cmp: null, // 비교 종목 { raw, fx }
     cmpCode: '',
     cmpNote: '',
@@ -269,8 +271,6 @@
       state.code = raw.code;
       state.fx = fx;
       state.viewsKey = '';
-      state.showAllEpisodes = false;
-      state.showAllYears = false;
       if (!state.baseTouched) $('base').value = LOW_BASE_TYPES.has(raw.type) ? 80 : 90;
       if (MODE === 'api') rememberApiTicker(raw);
       updateUrl();
@@ -507,8 +507,8 @@
     renderLevels(view, cur, thresholds, buy, base);
     renderChart(view, cur, thresholds, buy);
     renderCompareNote(view);
-    const ladderRows = renderLadder(view, cur, base, buy);
-    renderEpisodes(view, ladderRows);
+    renderLadder(view, cur, base, buy);
+    renderEpisodes(view);
     renderSimulation(view, cur, thresholds, buy);
     renderYearly(view, cur);
     markWatch();
@@ -726,6 +726,31 @@
     linkKey = key;
     for (const r of rows) r.classList.toggle('linked', day != null && day >= +r.dataset.from && day <= +r.dataset.to);
   }
+  // 모바일 하단 탭: 누르면 해당 섹션으로 스크롤, 화면에 보이는 섹션의 탭을 진하게
+  function initTabbar() {
+    const tabs = [...document.querySelectorAll('#tabbar a')];
+    const targets = tabs.map((a) => document.querySelector(a.getAttribute('href')));
+    const visible = new Map();
+    const mark = () => {
+      let cur = null;
+      for (const t of targets) if (visible.get(t)) { cur = t; break; }
+      tabs.forEach((a, i) => { const on = targets[i] === cur; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+    };
+    // 화면 위쪽 1/3 띠에 걸린 첫 섹션이 현재 섹션
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) visible.set(e.target, e.isIntersecting);
+      mark();
+    }, { rootMargin: '-60px 0px -66% 0px' });
+    targets.forEach((t) => t && io.observe(t));
+    for (const a of tabs) {
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        const t = document.querySelector(a.getAttribute('href'));
+        if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      });
+    }
+  }
+
   function initLinks() {
     const rowOf = (e) => (e.target.closest ? e.target.closest('tr[data-from]') : null);
     document.addEventListener('pointerover', (e) => {
@@ -1210,6 +1235,13 @@
   }
 
   // 하락 사다리: 5% 구간마다 가격·회복률·머문 날. 최대 하락보다 깊은 구간은 한 줄로 줄인다.
+  // 표 아래 "전체 보기 (N개)" / "접기" 버튼 — 네 표가 같은 문구·스타일을 쓴다
+  function setMore(id, total, cap, open) {
+    const more = $(id);
+    more.hidden = total <= cap;
+    more.textContent = open ? '접기' : `전체 보기 (${total}개)`;
+  }
+
   function renderLadder(view, cur, base, buy) {
     const rows = view.distribution;
     const s = view.summary;
@@ -1220,7 +1252,13 @@
     const cmpBuy = cmpRows ? MDD.buyLine(cmpRows, base) : null;
     const cmpFull = cmpRows ? cmpRows.findIndex((r) => r.cum_pct >= 1 - 1e-12) : -1;
     const lastIdx = Math.max(firstFull >= 0 ? firstFull : rows.length - 1, cmpFull >= 0 ? cmpFull : (cmpRows ? rows.length - 1 : 0));
-    const shown = rows.slice(0, lastIdx + 1);
+    const all = rows.slice(0, lastIdx + 1);
+    // 미리보기는 앞 5행 + 5행 밖에 있는 "현재" 행과 "저점매수" 행(띄엄띄엄 이어질 수 있다)
+    const isKey = (r) => (current && r.level === current.level) || (buy && r.level === buy.level);
+    const preview = all.filter((r, i) => i < PREVIEW_ROWS || isKey(r));
+    const shown = state.showAllLadder ? all : preview;
+    const cap = preview.length;
+    setMore('ladder-more', all.length, cap, state.showAllLadder);
 
     const head = el('thead', {}, el('tr', {},
       el('th', { text: '고점 대비' }),
@@ -1358,6 +1396,7 @@
       stats.hidden = true;
       stats.replaceChildren();
       table.replaceChildren();
+      $('sim-more').hidden = true;
       now.textContent = '';
     };
 
@@ -1397,7 +1436,10 @@
       ['고점일', '깊이', '체결', '평단', '투입액', '평가일', '분할매수', '일시매수', '월적립(12개월)'].map((h) => el('th', { text: h }))));
     // 모바일에서는 핵심 열(고점일·깊이·체결·분할매수)만 보이고, 행을 누르면 나머지가 아래에 펼쳐진다(.sim-detail)
     const detailItem = (label, value) => el('div', {}, el('dt', { text: label }), el('dd', {}, value));
-    const body = el('tbody', {}, [...sim.rows].reverse().flatMap((r) => {
+    const simAll = [...sim.rows].reverse();
+    const simList = state.showAllSim ? simAll : simAll.slice(0, PREVIEW_ROWS);
+    setMore('sim-more', simAll.length, PREVIEW_ROWS, state.showAllSim);
+    const body = el('tbody', {}, simList.flatMap((r) => {
       const filled = r.fills.length > 0;
       const main = el('tr', { ...rangeAttrs(view, r.peak_day), class: r.recovered ? null : 'current', 'aria-expanded': 'false' },
         el('td', { text: fmtDay(r.peak_day) }),
@@ -1424,11 +1466,10 @@
       : '';
   }
 
-  function renderEpisodes(view, ladderRows) {
+  function renderEpisodes(view) {
     const all = view.episodes.filter((e) => e.depth <= EPISODE_MIN_DEPTH + 1e-12).reverse();
     const mdd = view.summary.mdd;
-    // 옆의 하락 사다리와 높이가 맞도록 줄 수를 맞춘다
-    const cap = Math.max(4, ladderRows - 2);
+    const cap = PREVIEW_ROWS;
     const list = state.showAllEpisodes ? all : all.slice(0, cap);
 
     const head = el('thead', {}, el('tr', {},
@@ -1448,14 +1489,12 @@
     renderEpisodesNow(view.episodes);
     renderEpisodesStats(view.episodes);
 
-    const more = $('episodes-more');
-    more.hidden = all.length <= cap;
-    more.textContent = state.showAllEpisodes ? '접기' : `모두 보기 (${all.length}개)`;
+    setMore('episodes-more', all.length, cap, state.showAllEpisodes);
   }
 
   function renderYearly(view, cur) {
     const all = [...view.yearly].reverse();
-    const list = state.showAllYears ? all : all.slice(0, YEARLY_CAP);
+    const list = state.showAllYears ? all : all.slice(0, PREVIEW_ROWS);
     const lastIso = MDD.dayToISO(view.summary.last_day);
     const firstIso = MDD.dayToISO(view.summary.first_day);
     const head = el('thead', {}, el('tr', {},
@@ -1477,9 +1516,7 @@
     }));
     $('yearly').replaceChildren(head, body);
 
-    const more = $('yearly-more');
-    more.hidden = all.length <= YEARLY_CAP;
-    more.textContent = state.showAllYears ? '접기' : `모두 보기 (${all.length}년)`;
+    setMore('yearly-more', all.length, PREVIEW_ROWS, state.showAllYears);
   }
 
   /* ---------- 종목 목록 ---------- */
@@ -1531,7 +1568,7 @@
   function openSheet(open) {
     const wasOpen = document.body.classList.contains('sheet-open');
     document.body.classList.toggle('sheet-open', open);
-    for (const node of document.querySelectorAll('.phonebar, #main')) node.inert = open;
+    for (const node of document.querySelectorAll('.phonebar, #main, #tabbar')) node.inert = open;
     if (!open && wasOpen) $('menu-toggle').focus();
     $('menu-toggle').setAttribute('aria-expanded', String(open));
     if (open) $('q').focus();
@@ -1717,6 +1754,15 @@
     }
     $('episodes-more').addEventListener('click', () => {
       state.showAllEpisodes = !state.showAllEpisodes;
+      render();
+    });
+    initTabbar();
+    $('ladder-more').addEventListener('click', () => {
+      state.showAllLadder = !state.showAllLadder;
+      render();
+    });
+    $('sim-more').addEventListener('click', () => {
+      state.showAllSim = !state.showAllSim;
       render();
     });
     $('yearly-more').addEventListener('click', () => {

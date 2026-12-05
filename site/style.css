@@ -145,6 +145,7 @@ button, input { font: inherit; color: inherit; }
 .sidebar-foot a { display: inline-block; margin-top: 6px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 .phonebar { display: none; }
+.tabbar { display: none; }
 
 .canvas { min-width: 0; padding: 32px var(--space-6) 48px; }
 
@@ -380,7 +381,19 @@ tr.buy .meter > span { background: var(--accent); }
   }
   .phonebar .btn { margin-left: auto; height: 36px; }
 
-  .canvas { padding: 20px 16px 40px; }
+  .canvas { padding: 20px 16px calc(44px + env(safe-area-inset-bottom) + 24px); }
+  #kpis, #chart-panel, #levels-panel, #records { scroll-margin-top: 64px; }
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex;
+    padding-bottom: env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--border);
+  }
+  .tabbar a {
+    flex: 1; display: flex; align-items: center; justify-content: center; height: 44px;
+    color: var(--muted); text-decoration: none; font-size: var(--fs-small);
+    transition: color var(--t-fast) var(--ease);
+  }
+  .tabbar a.on { color: var(--text); font-weight: 700; }
+  body.sheet-open .tabbar { visibility: hidden; }
   .title-row h1 { font-size: 22px; line-height: 28px; }
   .dates input { width: 132px; }
   /* 조회 조건은 두 줄까지: 날짜 직접 입력은 '직접'을 눌렀을 때만 */
