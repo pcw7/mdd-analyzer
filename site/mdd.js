@@ -255,6 +255,21 @@
     return { count, last_day: last };
   }
 
+  // 최근 windowDays 달력일 동안 지금보다 더 깊게 빠졌던 거래일의 비율. 마지막 날은 "지금"이라 비교에서 뺀다
+  function recentDeeper(days, dd, windowDays) {
+    const n = days.length;
+    if (!n) return { days: 0, deeper: 0, share: null };
+    const cur = dd[n - 1];
+    const from = days[n - 1] - windowDays;
+    let total = 0;
+    let deeper = 0;
+    for (let i = n - 2; i >= 0 && days[i] >= from; i--) {
+      total++;
+      if (dd[i] < cur - EPS) deeper++;
+    }
+    return { days: total, deeper, share: total ? deeper / total : null };
+  }
+
   // 지금만큼(depth 이하로) 빠졌다가 회복한 과거 하락장들이 고점 회복까지 걸린 달력일의 중앙값·최장. 예측이 아니라 과거 기록이다
   function similarEpisodes(episodes, depth) {
     const days = (episodes || []).filter((e) => e.recovered && e.depth <= depth + EPS).map((e) => e.calendar_days).sort((a, b) => a - b);
@@ -401,6 +416,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper,
   };
 });

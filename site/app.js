@@ -755,10 +755,16 @@
     $('hero').className = `hero ${inBuy ? 'hero--buy' : below ? 'hero--below' : 'hero--calm'}`;
     renderVerdict(view, cur, thresholds, buy, atPeak);
 
-    // 스파크라인: 전체 일별 하락률의 마지막 365일, x 균등
+    // 스파크라인: 전체 일별 하락률의 최근 1년(달력일 365일, 거래일 수가 아니라), x 균등
     const sr = view.series;
-    const n = Math.min(365, sr.dd.length);
+    let start = sr.days.length - 1;
+    const from = sr.days[start] - 365;
+    while (start > 0 && sr.days[start - 1] >= from) start--;
+    const n = Math.min(sr.dd.length, Math.max(2, sr.dd.length - start));
     const dds = sr.dd.slice(sr.dd.length - n);
+    // 같은 1년 안에서 지금보다 더 빠졌던 날의 비율 — 지금이 1년 중 어디쯤인지
+    const rc = MDD.recentDeeper(sr.days, sr.dd, 365);
+    $('hero-spark-box').querySelector('.spark-label').textContent = rc.days >= 20 ? `최근 1년 · 지금보다 더 빠진 날 ${pct(rc.share, 0)}` : '최근 1년';
     const W = 240, H = 64;
     const sp = sparkPath(dds, W, H, { padX: 3, padY: 4 });
     const { xs, ys, d: line } = sp;

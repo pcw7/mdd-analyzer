@@ -433,3 +433,15 @@ test('similarEpisodes: 지금만큼 빠졌다가 회복한 하락장의 고점 �
   assert.equal(two.median_days, 650);
   assert.deepEqual(MDD.similarEpisodes(eps, -0.9), { count: 0, median_days: null, max_days: null });
 });
+
+test('recentDeeper: 최근 1년 안에서 지금보다 더 빠졌던 날의 비율 (마지막 날 제외, 달력일 창)', () => {
+  const d0 = day('2025-01-01');
+  const days = [d0 - 400, d0 - 300, d0 - 200, d0 - 100, d0 - 10, d0];
+  const dd = [-0.5, -0.3, -0.1, -0.2, -0.25, -0.2];
+  const r = MDD.recentDeeper(days, dd, 365);
+  assert.equal(r.days, 4); // d0-300 … d0-10
+  assert.equal(r.deeper, 2); // -0.3, -0.25
+  assert.ok(close(r.share, 0.5));
+  assert.equal(MDD.recentDeeper([d0], [0], 365).share, null);
+  assert.equal(MDD.recentDeeper(days, [0, 0, 0, 0, 0, 0], 365).deeper, 0);
+});
