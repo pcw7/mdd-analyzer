@@ -850,6 +850,11 @@
     const reached = s.current_dd <= level + 1e-12;
     const progress = level < 0 ? clamp(s.current_dd / level, 0, 1) : 1;
     row.querySelector('[data-role="price"]').textContent = money(price, cur);
+    // 복사 버튼: 국내 주식은 호가 단위로 내린 지정가, 그 밖에는 기준가 그대로(원화는 정수, 달러는 센트)
+    const limit = krxStock(cur) ? MDD.krxLimitPrice(price) : null;
+    const copyBtn = row.querySelector('[data-role="copy"]');
+    copyBtn.dataset.value = limit != null ? String(limit) : cur === 'KRW' ? String(Math.round(price)) : price.toFixed(2);
+    copyBtn.title = `${limit != null ? '호가 단위로 내린 지정가' : '기준가'} ${copyBtn.dataset.value} 복사`;
     row.querySelector('[data-role="fill"]').style.width = `${(progress * 100).toFixed(1)}%`;
     const sub = row.querySelector('[data-role="sub"]');
     sub.replaceChildren();
@@ -866,6 +871,28 @@
         const tail = a.floor === a.count ? '거기가 바닥' : `최악 ${pct(-a.worst)}${a.floor ? `, ${a.floor}번은 거기가 바닥` : ''}`;
         sub.append(` · 닿은 뒤 평균 ${pct(-a.avg)} 더 빠짐(${tail})`);
       }
+    }
+    if (limit != null && limit !== Math.round(price)) sub.append(` · 호가 ${money(limit, cur)}`);
+  }
+
+  // 원화 그대로 보는 국내 주식(.KS/.KQ)만 호가 단위를 쓴다. 지수·원화 환산한 미국 종목은 해당 없음
+  function krxStock(cur) {
+    const r = state.raw;
+    return cur === 'KRW' && !!r && r.type === 'EQUITY' && /\.(KS|KQ)$/.test(r.symbol || '');
+  }
+
+  // 기준가 복사 버튼(이벤트 위임): 복사한 뒤 2초 동안 "복사했어요"
+  async function copyLevelPrice(e) {
+    const btn = e.target.closest('[data-role="copy"]');
+    if (!btn || !btn.dataset.value) return;
+    const v = btn.dataset.value;
+    try {
+      await navigator.clipboard.writeText(v);
+      btn.textContent = '복사했어요';
+      clearTimeout(btn.timer);
+      btn.timer = setTimeout(() => { btn.textContent = '복사'; }, 2000);
+    } catch {
+      window.prompt('이 값을 복사해 주세요', v);
     }
   }
 
@@ -2247,6 +2274,7 @@
       if (e.key === 'Enter') { e.preventDefault(); loadCompare(e.target.value); }
     });
     $('share-link').addEventListener('click', copyShareLink);
+    $('levels-panel').addEventListener('click', copyLevelPrice);
     loadLadderInputs();
     for (const id of ['ladder-budget', 'ladder-s0', 'ladder-s1', 'ladder-s2', 'ladder-s3']) {
       $(id).addEventListener('input', () => {

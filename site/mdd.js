@@ -255,6 +255,24 @@
     return { count, last_day: last };
   }
 
+  // 한국거래소 호가 단위(2023-01-25 이후, 코스피·코스닥 공통)
+  function krxTick(price) {
+    if (price < 2000) return 1;
+    if (price < 5000) return 5;
+    if (price < 20000) return 10;
+    if (price < 50000) return 50;
+    if (price < 200000) return 100;
+    if (price < 500000) return 500;
+    return 1000;
+  }
+
+  // 기준가를 호가 단위로 내린 지정가 — 그 가격 이하에서 사는 게 목적이니 올리지 않는다. 가격이 없으면 null
+  function krxLimitPrice(price) {
+    if (!(price > 0)) return null;
+    const tick = krxTick(price);
+    return Math.floor(price / tick + EPS) * tick;
+  }
+
   // 최근 windowDays 달력일 동안 지금보다 더 깊게 빠졌던 거래일의 비율. 마지막 날은 "지금"이라 비교에서 뺀다
   function recentDeeper(days, dd, windowDays) {
     const n = days.length;
@@ -416,6 +434,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice,
   };
 });

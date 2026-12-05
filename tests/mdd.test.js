@@ -445,3 +445,15 @@ test('recentDeeper: 최근 1년 안에서 지금보다 더 빠졌던 날의 비�
   assert.equal(MDD.recentDeeper([d0], [0], 365).share, null);
   assert.equal(MDD.recentDeeper(days, [0, 0, 0, 0, 0, 0], 365).deeper, 0);
 });
+
+test('krxLimitPrice: 호가 단위로 내린 지정가', () => {
+  assert.equal(MDD.krxTick(1999), 1);
+  assert.equal(MDD.krxTick(2000), 5);
+  assert.equal(MDD.krxTick(199999), 100);
+  assert.equal(MDD.krxTick(500000), 1000);
+  assert.equal(MDD.krxLimitPrice(61537.4), 61500);
+  assert.equal(MDD.krxLimitPrice(19999.9), 19990);
+  assert.equal(MDD.krxLimitPrice(20000), 20000);
+  assert.equal(MDD.krxLimitPrice(1234.6), 1234);
+  assert.equal(MDD.krxLimitPrice(0), null);
+});

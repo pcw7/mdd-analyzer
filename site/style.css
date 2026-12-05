@@ -358,6 +358,8 @@ body.vt #result { transition: none; }
 }
 .unit { color: var(--faint); }
 .level-price { font-size: 18px; line-height: 24px; font-weight: 700; }
+.level-right { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.level-copy { margin-top: 0; height: 22px; padding: 0 8px; font-size: 11px; line-height: 20px; flex: none; }
 .is-buy .level-name { color: var(--text); font-weight: 500; }
 .level-tag { font-weight: 400; color: var(--faint); }
 .track { position: relative; height: 4px; margin-top: 10px; border-radius: 0; background: var(--raised); overflow: hidden; }
