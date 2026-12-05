@@ -388,3 +388,11 @@ tr.buy .meter > span { background: var(--primary); }
 
 .offline-badge { margin-top: 2px; color: var(--negative); font-weight: 500; }
 .offline-badge[hidden] { display: none; }
+
+/* 두 종목 비교 */
+.compare-box { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-small); }
+.compare-box select, .compare-box input {
+  height: 26px; max-width: 150px; padding: 0 6px; border: 1px solid var(--control); border-radius: var(--radius-control);
+  background: var(--surface); color: var(--text); font: inherit;
+}
+.compare-box [hidden] { display: none; }

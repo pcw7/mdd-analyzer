@@ -43,6 +43,12 @@
     ddByCode: {}, // api 모드: 불러온 종목의 현재 하락률
     showAllEpisodes: false,
     showAllYears: false,
+    cmp: null, // 비교 종목 { raw, fx }
+    cmpCode: '',
+    cmpNote: '',
+    cmpReq: 0,
+    cmpKey: '',
+    cmpData: null,
     chartMode: loadChartMode(), // 'dd'(하락률) | 'price'(가격, 로그)
   };
   const cache = new Map();
@@ -242,7 +248,98 @@
     if ($('start').value) params.set('start', $('start').value);
     if ($('end').value) params.set('end', $('end').value);
     if ($('adjusted').checked) params.set('adjusted', '1');
+    if (state.cmpCode) params.set('compare', state.cmpCode);
     history.replaceState(null, '', `?${params}`);
+  }
+
+  /* ---------- 두 종목 비교 ---------- */
+
+  // 비교 종목을 현재 종목과 같은 로더로 받는다. 빈 값이면 비교를 끄고, 실패하면 조용히 끄고 안내만 남긴다
+  async function loadCompare(query) {
+    const q = String(query || '').trim();
+    const my = ++state.cmpReq;
+    state.cmpKey = '';
+    if (!q) {
+      state.cmp = null; state.cmpCode = ''; state.cmpNote = '';
+    } else {
+      try {
+        const raw = await getPrices(q);
+        const fx = await getFx(raw.currency);
+        if (my !== state.cmpReq) return;
+        state.cmp = { raw, fx };
+        state.cmpCode = raw.code;
+        state.cmpNote = '';
+      } catch {
+        if (my !== state.cmpReq) return;
+        state.cmp = null; state.cmpCode = '';
+        state.cmpNote = `비교 종목 '${q}'를 불러오지 못해서 비교를 껐어요.`;
+      }
+    }
+    if (state.code) updateUrl();
+    render();
+  }
+
+  // 같은 기간·통화·배당 설정으로 두 종목을 함께 있는 기간으로 맞춰 다시 분석한다. 실패하면 null(이유는 state.cmpNote)
+  function getCompareData(view) {
+    const c = state.cmp;
+    if (!c) return null;
+    const key = [state.viewsKey, state.view, c.raw.symbol, c.fx ? c.fx.symbol : ''].join('|');
+    if (state.cmpKey === key) return state.cmpData;
+    state.cmpKey = key;
+    state.cmpData = null;
+    const name = c.raw.label || c.raw.name;
+    try {
+      const adjusted = $('adjusted').checked && !!c.raw.adj;
+      const start = $('start').value;
+      const end = $('end').value;
+      const cut = MDD.slice(c.raw.d, adjusted ? c.raw.adj : c.raw.close,
+        start ? MDD.isoToDay(start) : null, end ? MDD.isoToDay(end) : null);
+      let ser = cut;
+      if (state.view === 'krw' && c.raw.currency && c.raw.currency !== 'KRW') {
+        if (!c.fx) { state.cmpNote = `${name}의 환율 데이터가 없어서 원화 기준 비교는 껐어요.`; return null; }
+        ser = MDD.toKrw(cut.days, cut.values, c.fx.d, c.fx.close);
+      }
+      const days = view.series.days;
+      const lo = Math.max(days[0], ser.days[0]);
+      const hi = Math.min(days[days.length - 1], ser.days[ser.days.length - 1]);
+      if (!(hi - lo >= 30)) { state.cmpNote = `${name}와 함께 있는 기간이 너무 짧아서 비교는 껐어요.`; return null; }
+      const a = MDD.slice(days, view.series.close, lo, hi);
+      const b = MDD.slice(ser.days, ser.values, lo, hi);
+      state.cmpData = {
+        name, lo, hi,
+        main: MDD.analyze(a.days, a.values),
+        cmp: MDD.analyze(b.days, b.values),
+      };
+      state.cmpNote = '';
+    } catch {
+      state.cmpNote = `${name} 비교는 선택한 기간의 데이터가 부족해서 껐어요.`;
+    }
+    return state.cmpData;
+  }
+
+  function renderCompareNote(view) {
+    const note = $('compare-note');
+    if (state.chartMode === 'price' && state.cmp) { note.textContent = '비교는 하락률 보기에서만 볼 수 있어요.'; return; }
+    const d = state.cmp && getCompareData(view);
+    note.textContent = d
+      ? `${d.name}와 함께 있는 기간(${fmtDay(d.lo)} ~ ${fmtDay(d.hi)})만 보고, 그 안에서 두 곡선의 고점을 다시 잡았어요.`
+      : state.cmpNote;
+  }
+
+  function renderCompareControls() {
+    const sel = $('compare-select');
+    const inp = $('compare-input');
+    sel.hidden = MODE !== 'static';
+    inp.hidden = MODE === 'static';
+    if (MODE === 'static') {
+      const list = entries();
+      if (sel.options.length !== list.length + 1) {
+        sel.replaceChildren(new Option('없음', ''), ...list.map((e) => new Option(e.label || e.name || e.code, e.code)));
+      }
+      sel.value = state.cmpCode || '';
+    } else if (document.activeElement !== inp) {
+      inp.value = state.cmpCode || '';
+    }
   }
 
   /* ---------- 계산 ---------- */
@@ -325,10 +422,12 @@
 
     $('result').hidden = false;
     renderControls(views);
+    renderCompareControls();
     renderTitle(views, view, cur);
     renderKpis(view.summary, cur);
     renderLevels(view, cur, thresholds, buy, base);
     renderChart(view, cur, thresholds, buy);
+    renderCompareNote(view);
     const ladderRows = renderLadder(view, cur, base, buy);
     renderEpisodes(view, ladderRows);
     renderSimulation(view, cur, thresholds, buy);
@@ -584,7 +683,9 @@
   }
 
   function renderChart(view, cur, thresholds, buy) {
-    const s = view.summary;
+    const cmpData = state.chartMode === 'dd' ? getCompareData(view) : null;
+    const main = cmpData ? cmpData.main : view; // 비교 중에는 두 종목이 함께 있는 기간으로 다시 분석한 값
+    const s = main.summary;
     $('chart-sub').textContent = `${fmtDay(s.first_day)} ~ ${fmtDay(s.last_day)} · 일별 종가`;
 
     const box = $('chart-box');
@@ -603,10 +704,14 @@
     canvas.setAttribute('aria-label', priceMode
       ? '종가를 로그 눈금으로 그린 가격 차트. 기준가는 점선으로 표시해요. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.'
       : '고점 대비 하락률 추이 차트. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.');
-    const sr = view.series;
+    const sr = main.series;
     const n = sr.days.length;
     const pts = new Array(n);
     for (let i = 0; i < n; i++) pts[i] = { x: sr.days[i] * 864e5, y: priceMode ? sr.close[i] : sr.dd[i] * 100, c: sr.close[i], d: sr.dd[i] * 100 };
+
+    const cmpPts = cmpData ? cmpData.cmp.series.days.map((d, i) => ({
+      x: d * 864e5, y: cmpData.cmp.series.dd[i] * 100, c: cmpData.cmp.series.close[i], d: cmpData.cmp.series.dd[i] * 100,
+    })) : null;
 
     const c = {
       font: css('--font'), hue: css('--hue'), hueFill: css('--hue-fill'), text: css('--text'),
@@ -616,7 +721,7 @@
     c.surfaceAlpha = hexToRgba(c.surface, 0.9);
 
     // y 눈금: 둥근 간격 4~7개, 맨 아래 눈금은 가장 깊은 값(최대 하락·기준선)보다 아래
-    const deepest = Math.min(s.mdd * 100, ...thresholds.map((t) => t.level * 100), buy ? buy.level : 0);
+    const deepest = Math.min(s.mdd * 100, cmpData ? cmpData.cmp.summary.mdd * 100 : 0, ...thresholds.map((t) => t.level * 100), buy ? buy.level : 0);
     const step = deepest < -60 ? 20 : deepest < -30 ? 10 : 5;
     const ymin = Math.max(-100, Math.floor((deepest - step * 0.25) / step) * step);
 
@@ -655,6 +760,7 @@
       type: 'line',
       data: {
         datasets: [{
+          label: state.raw.label || state.raw.name,
           data: pts,
           borderColor: c.hue,
           borderWidth: 1.5,
@@ -667,7 +773,19 @@
           pointHoverBorderColor: c.surface,
           pointHoverBackgroundColor: c.hue,
           tension: 0,
-        }],
+        }, ...(cmpPts ? [{
+          label: cmpData.name,
+          data: cmpPts,
+          borderColor: '#e07b00',
+          borderWidth: 1.2,
+          fill: false,
+          pointRadius: 0,
+          pointHitRadius: 0,
+          pointHoverRadius: 4,
+          pointHoverBackgroundColor: '#e07b00',
+          pointHoverBorderColor: c.surface,
+          tension: 0,
+        }] : [])],
       },
       options: {
         animation: false,
@@ -677,7 +795,11 @@
         interaction: { mode: 'nearest', axis: 'x', intersect: false },
         layout: { padding: { top: 26, right: 4 } },
         plugins: {
-          legend: { display: false },
+          legend: {
+            display: !!cmpPts,
+            position: 'bottom',
+            labels: { color: c.muted, boxWidth: 14, boxHeight: 2, usePointStyle: false },
+          },
           decimation: { enabled: true, algorithm: 'min-max' },
           overlay: { lines, notes, colors: c },
           tooltip: {
@@ -694,7 +816,7 @@
             caretSize: 0,
             callbacks: {
               title: (items) => fmtDay(Math.round(items[0].raw.x / 864e5)),
-              label: (item) => [`고점 대비 ${pct(item.raw.d / 100)}`, `종가 ${money(item.raw.c, cur)}`],
+              label: (item) => [`${cmpPts ? `${item.dataset.label} ` : ''}고점 대비 ${pct(item.raw.d / 100)}`, `종가 ${money(item.raw.c, cur)}`],
             },
           },
         },
@@ -770,12 +892,18 @@
     const s = view.summary;
     const current = rows.find((r) => s.current_dd >= r.level / 100 - MDD.EPS);
     const firstFull = rows.findIndex((r) => r.cum_pct >= 1 - 1e-12);
-    const shown = rows.slice(0, firstFull >= 0 ? firstFull + 1 : rows.length);
+    const cmpData = getCompareData(view);
+    const cmpRows = cmpData ? cmpData.cmp.distribution : null;
+    const cmpBuy = cmpRows ? MDD.buyLine(cmpRows, base) : null;
+    const cmpFull = cmpRows ? cmpRows.findIndex((r) => r.cum_pct >= 1 - 1e-12) : -1;
+    const lastIdx = Math.max(firstFull >= 0 ? firstFull : rows.length - 1, cmpFull >= 0 ? cmpFull : (cmpRows ? rows.length - 1 : 0));
+    const shown = rows.slice(0, lastIdx + 1);
 
     const head = el('thead', {}, el('tr', {},
       el('th', { text: '고점 대비' }),
       el('th', { text: '가격' }),
       el('th', { text: '회복률' }),
+      cmpRows ? el('th', { text: '회복률(비교)', title: `${cmpData.name} · 두 종목이 함께 있는 기간 기준` }) : null,
       el('th', { text: '조건일' }),
       el('th', { text: '구간 일수' }),
       el('th', { text: '비중' })));
@@ -794,6 +922,8 @@
             el('span', { style: { width: `${r.cum_pct * 100}%` } }),
             el('i', { style: { left: `${base * 100}%` } })),
           pct(r.cum_pct)),
+        cmpRows ? el('td', {}, pct((cmpRows.find((x) => x.level === r.level) || {}).cum_pct),
+          cmpBuy && r.level === cmpBuy.level ? pill('비교 저점매수') : null) : null,
         el('td', { text: int(r.days) }),
         el('td', { class: r.bucket_days ? null : 'quiet', text: int(r.bucket_days) }),
         el('td', { class: r.bucket_days ? null : 'quiet', text: pct(r.bucket_pct) }));
@@ -1197,6 +1327,10 @@
       try { localStorage.setItem('mdd.chartMode', state.chartMode); } catch { /* 저장 못 해도 괜찮아요 */ }
       render();
     });
+    $('compare-select').addEventListener('change', (e) => loadCompare(e.target.value));
+    $('compare-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); loadCompare(e.target.value); }
+    });
     $('share-link').addEventListener('click', copyShareLink);
     loadLadderInputs();
     for (const id of ['ladder-budget', 'ladder-s0', 'ladder-s1', 'ladder-s2', 'ladder-s3']) {
@@ -1234,6 +1368,7 @@
     }
     updateDataInfo();
     renderWatchlist();
+    await loadCompare(p.get('compare'));
     const list = entries();
     load(p.get('q') || (list.length ? list[0].code : 'QQQ'));
   }

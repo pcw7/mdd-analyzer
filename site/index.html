@@ -101,11 +101,16 @@
                 <button type="button" data-mode="dd">하락률</button>
                 <button type="button" data-mode="price">가격</button>
               </div>
+              <label class="compare-box" id="compare-box">비교
+                <select id="compare-select" hidden></select>
+                <input id="compare-input" type="text" placeholder="종목 코드 + Enter" autocomplete="off" hidden>
+              </label>
               <span class="meta" id="chart-sub"></span>
             </header>
             <div class="chart-box" id="chart-box">
               <canvas id="chart" role="img" aria-label="고점 대비 하락률 추이 차트. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요."></canvas>
             </div>
+            <p class="panel-note" id="compare-note"></p>
           </section>
 
           <section class="panel span-4 levels-panel">
@@ -209,6 +214,8 @@
             <dl>
               <dt>고점 대비 하락률</dt>
               <dd>그날까지의 최고 종가에서 몇 % 빠져 있는지예요. 0%면 최고가를 새로 쓴 날이에요.</dd>
+              <dt>두 종목 비교</dt>
+              <dd>주소에 ?compare=SPY를 붙이거나 차트 위 비교 상자에서 고르면, 두 종목의 하락률을 겹쳐 볼 수 있어요. 두 종목이 함께 있는 기간만 보고 그 안에서 고점을 다시 잡아요.</dd>
               <dt>회복률</dt>
               <dd>하락폭이 그 구간보다 얕았던 날의 비율이에요. 예를 들어 −70% 행이 90%면, 거래일의 90%는 −70%보다 덜 빠져 있었다는 뜻이에요.</dd>
               <dt>회복 필요 수익률</dt>
