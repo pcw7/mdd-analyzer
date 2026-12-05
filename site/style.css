@@ -320,6 +320,17 @@ body.vt #result { transition: none; }
 .meta { color: var(--faint); font-size: var(--fs-small); }
 .panel-note { margin-top: 10px; color: var(--faint); font-size: var(--fs-small); }
 .panel-note:empty { display: none; }
+/* 하락 달력: 하락장 기록 위의 접이식 블록, 캔버스 하나 */
+.calendar { margin-top: 10px; }
+.calendar[hidden] { display: none; }
+.calendar summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; color: var(--muted); font-size: var(--fs-small); line-height: 20px; list-style: none; user-select: none; }
+.calendar summary::-webkit-details-marker { display: none; }
+.calendar summary::before { content: "▸"; color: var(--faint); font-size: 11px; }
+.calendar[open] summary::before { content: "▾"; }
+.calendar summary:hover { color: var(--text); }
+.calendar-body { margin-top: 8px; }
+.calendar-canvas { display: block; width: 100%; cursor: pointer; touch-action: manipulation; }
+.calendar-tip { margin-top: 6px; }
 .mini-stats { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; }
 .mini-stats[hidden] { display: none; }
 .mini-stats > div { display: flex; flex-direction: column; gap: 2px; }

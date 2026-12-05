@@ -517,6 +517,7 @@
     renderCompareNote(view);
     renderLadder(view, cur, base, buy);
     renderEpisodes(view);
+    renderCalendar();
     renderSimulation(view, cur, thresholds, buy);
     renderYearly(view, cur);
     markWatch();
@@ -1792,6 +1793,149 @@
       item('저점→회복 평균', days(st.avg_recovery_days)));
   }
 
+  /* ---------- 하락 달력 (연도 × 월) ---------- */
+
+  const CAL_KEY = 'mdd.calendar';
+  let calCache = { key: null, grid: null };
+  let calLayout = null;
+
+  // 달력은 기간 필터와 무관하게 전체 기간을 보여 준다 — 칸을 눌러 기간을 좁혀도 달력은 그대로. 통화·배당 반영은 화면과 같게
+  function calendarGridFor() {
+    const raw = state.raw;
+    const adjusted = $('adjusted').checked && !!raw.adj;
+    const krw = state.view === 'krw' && !!state.fx && raw.currency !== 'KRW';
+    const key = [raw.symbol, adjusted, krw, state.fx ? state.fx.symbol : ''].join('|');
+    if (key === calCache.key) return calCache.grid;
+    const values = adjusted ? raw.adj : raw.close;
+    let days = raw.d;
+    let close = values;
+    if (krw) {
+      const k = MDD.toKrw(raw.d, values, state.fx.d, state.fx.close);
+      days = k.days;
+      close = k.values;
+    }
+    const clean = MDD.cleanSeries(days, close);
+    calCache = { key, grid: MDD.calendarGrid(clean.days, MDD.drawdown(clean.close)) };
+    return calCache.grid;
+  }
+
+  function renderCalendar() {
+    const det = $('calendar');
+    const grid = calendarGridFor();
+    const ok = grid.years.length >= 2;
+    det.hidden = !ok;
+    if (!ok) return;
+    let deepest = { v: 0, y: null, m: null };
+    grid.rows.forEach((row, r) => row.forEach((v, m) => { if (v != null && v < deepest.v) deepest = { v, y: grid.years[r], m }; }));
+    const span = `${grid.years[0]}~${grid.years[grid.years.length - 1]}`;
+    $('calendar-meta').textContent = `${span} · 칸은 그 달의 최저 하락률`;
+    $('calendar-canvas').setAttribute('aria-label', `${span} 연도별·월별 최저 하락률 달력${deepest.y ? `. 가장 깊은 달은 ${deepest.y}년 ${deepest.m + 1}월 ${pct(deepest.v)}` : ''}`);
+    if (det.open) drawCalendar();
+  }
+
+  // 캔버스 하나에 직접 그린다. 진할수록 깊게 빠진 달(-50% 이상이면 가장 진함). 지금 보는 기간은 테두리로 표시
+  function drawCalendar() {
+    const cv = $('calendar-canvas');
+    const grid = calCache.grid;
+    if (!grid || $('calendar').hidden) return;
+    const { years, rows } = grid;
+    const W = Math.max(240, Math.floor(cv.parentElement.clientWidth));
+    const labelW = 40;
+    const top = 18;
+    const rowH = 12;
+    const gap = 1;
+    const cellW = (W - labelW) / 12;
+    const H = top + years.length * rowH;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    cv.style.height = `${H}px`;
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const accent = css('--accent-color');
+    const faint = css('--faint');
+    const raised = css('--raised');
+    const text = css('--text');
+    ctx.font = `10px ${css('--font')}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = faint;
+    for (let m = 0; m < 12; m++) ctx.fillText(String(m + 1), labelW + cellW * (m + 0.5), top / 2);
+    const s = $('start').value ? MDD.isoToDay($('start').value) : null;
+    const e = $('end').value ? MDD.isoToDay($('end').value) : null;
+    years.forEach((y, r) => {
+      const yy = top + r * rowH;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = faint;
+      if (y % 5 === 0 || r === years.length - 1) ctx.fillText(String(y), labelW - 6, yy + rowH / 2);
+      rows[r].forEach((v, m) => {
+        if (v == null) return;
+        const x = labelW + m * cellW;
+        ctx.fillStyle = raised;
+        ctx.fillRect(x, yy, cellW - gap, rowH - gap);
+        const a = Math.min(1, -v / 0.5);
+        if (a > 0.02) {
+          ctx.globalAlpha = 0.12 + 0.88 * a;
+          ctx.fillStyle = accent;
+          ctx.fillRect(x, yy, cellW - gap, rowH - gap);
+          ctx.globalAlpha = 1;
+        }
+        if (s != null || e != null) {
+          const m0 = Date.UTC(y, m, 1) / 864e5;
+          const m1 = Date.UTC(y, m + 1, 0) / 864e5;
+          if ((s == null || m1 >= s) && (e == null || m0 <= e)) {
+            ctx.strokeStyle = text;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x + 0.5, yy + 0.5, cellW - gap - 1, rowH - gap - 1);
+          }
+        }
+      });
+    });
+    calLayout = { labelW, top, rowH, cellW };
+  }
+
+  // 포인터 위치 → 칸(연도·월·최저·거래일 수). 격자 밖이거나 빈 칸이면 null
+  function calendarCell(e) {
+    const grid = calCache.grid;
+    if (!grid || !calLayout) return null;
+    const rect = $('calendar-canvas').getBoundingClientRect();
+    const m = Math.floor((e.clientX - rect.left - calLayout.labelW) / calLayout.cellW);
+    const r = Math.floor((e.clientY - rect.top - calLayout.top) / calLayout.rowH);
+    if (m < 0 || m > 11 || r < 0 || r >= grid.years.length || grid.rows[r][m] == null) return null;
+    return { y: grid.years[r], m, v: grid.rows[r][m], n: grid.counts[r][m] };
+  }
+
+  function setupCalendar() {
+    const det = $('calendar');
+    const cv = $('calendar-canvas');
+    const tip = $('calendar-tip');
+    const hint = tip.textContent;
+    try { det.open = localStorage.getItem(CAL_KEY) === '1'; } catch { /* 기본은 접힘 */ }
+    det.addEventListener('toggle', () => {
+      try { localStorage.setItem(CAL_KEY, det.open ? '1' : '0'); } catch { /* 저장 못 해도 괜찮아요 */ }
+      if (det.open) drawCalendar();
+    });
+    const label = (c) => `${c.y}.${String(c.m + 1).padStart(2, '0')} · 최저 ${pct(c.v)}`;
+    cv.addEventListener('pointermove', (e) => {
+      const c = calendarCell(e);
+      tip.textContent = c ? `${label(c)}${c.n >= 5 ? ' · 누르면 이 달로 기간을 좁혀요' : ` · 거래일 ${c.n}일뿐이라 기간으로 쓸 수 없어요`}` : hint;
+    });
+    cv.addEventListener('pointerleave', () => { tip.textContent = hint; });
+    cv.addEventListener('click', (e) => {
+      const c = calendarCell(e);
+      if (!c || c.n < 5) return;
+      $('start').value = MDD.dayToISO(Date.UTC(c.y, c.m, 1) / 864e5);
+      $('end').value = MDD.dayToISO(Date.UTC(c.y, c.m + 1, 0) / 864e5);
+      $('end').dispatchEvent(new Event('change'));
+    });
+    let timer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (det.open && !det.hidden) drawCalendar(); }, 120);
+    });
+  }
+
   /* ---------- 분할매수 시뮬레이션 ---------- */
 
   const LADDER_KEY = 'mdd.ladder';
@@ -2252,6 +2396,7 @@
       $(id).addEventListener('change', onDateChange);
     }
     setupBrush();
+    setupCalendar();
     $('adjusted').addEventListener('change', () => {
       updateUrl();
       render();

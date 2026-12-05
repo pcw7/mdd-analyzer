@@ -217,6 +217,13 @@
               <h2>하락장 기록</h2>
               <span class="meta">10% 넘게 빠진 구간 · 최근 순</span>
             </header>
+            <details class="calendar" id="calendar" hidden>
+              <summary>하락 달력<span class="meta" id="calendar-meta"></span></summary>
+              <div class="calendar-body">
+                <canvas class="calendar-canvas" id="calendar-canvas" role="img" aria-label="연도별·월별 최저 하락률 달력"></canvas>
+                <p class="panel-note calendar-tip" id="calendar-tip">칸을 누르면 그 달로 기간을 좁혀요 · 진할수록 깊게 빠진 달</p>
+              </div>
+            </details>
             <p class="panel-note" id="episodes-now"></p>
             <div class="mini-stats" id="episodes-stats" hidden></div>
             <div class="scroll-hint"><div class="table-wrap"><table class="table" id="episodes"></table></div></div>

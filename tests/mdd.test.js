@@ -467,3 +467,17 @@ test('dataAge: 만들어진 지 3.5일 이상이면 낡은 데이터', () => {
   assert.deepEqual(MDD.dataAge('없음', now), { days: null, stale: false });
   assert.equal(MDD.dataAge('2026-12-05T06:00:00Z', now, 10).stale, false);
 });
+
+test('calendarGrid: 연도 × 월의 최저 하락률과 거래일 수', () => {
+  const days = ['2020-12-30', '2020-12-31', '2021-01-04', '2021-01-05', '2021-02-01'].map(day);
+  const dd = [0, -0.1, -0.2, -0.05, -0.3];
+  const g = MDD.calendarGrid(days, dd);
+  assert.deepEqual(g.years, [2020, 2021]);
+  assert.equal(g.rows[0][11], -0.1);
+  assert.equal(g.rows[1][0], -0.2);
+  assert.equal(g.rows[1][1], -0.3);
+  assert.equal(g.rows[1][5], null);
+  assert.equal(g.counts[1][0], 2);
+  assert.equal(g.counts[0][0], 0);
+  assert.deepEqual(MDD.calendarGrid([], []).years, []);
+});

@@ -255,6 +255,25 @@
     return { count, last_day: last };
   }
 
+  // 하락 달력: 연도 × 월 격자. rows[r][m] 은 그 달의 최저 하락률(거래일이 없으면 null), counts[r][m] 은 거래일 수. years 는 오름차순
+  function calendarGrid(days, dd) {
+    const byYear = new Map();
+    for (let i = 0; i < days.length; i++) {
+      const d = new Date(days[i] * DAY_MS);
+      const y = d.getUTCFullYear();
+      const m = d.getUTCMonth();
+      let row = byYear.get(y);
+      if (!row) {
+        row = { min: new Array(12).fill(null), n: new Array(12).fill(0) };
+        byYear.set(y, row);
+      }
+      row.n[m]++;
+      if (row.min[m] == null || dd[i] < row.min[m]) row.min[m] = dd[i];
+    }
+    const years = [...byYear.keys()].sort((a, b) => a - b);
+    return { years, rows: years.map((y) => byYear.get(y).min), counts: years.map((y) => byYear.get(y).n) };
+  }
+
   // 데이터가 만들어진 지 며칠 지났는지. 예약 실행은 화~토 아침이라 토요일 데이터가 화요일 아침까지 3일 남짓 정상이고,
   // 그보다 오래됐으면(3.5일 이상) 자동 갱신이 멈춘 것으로 본다. 시각을 못 읽으면 days 는 null
   function dataAge(generatedAt, nowMs, staleDays) {
@@ -442,7 +461,7 @@
   }
 
   return {
-    LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge,
+    LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly, cleanSeries,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge, calendarGrid,
   };
 });
