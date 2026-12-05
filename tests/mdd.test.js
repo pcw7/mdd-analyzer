@@ -423,5 +423,5 @@ test('terrainGrid: 빈 입력과 9000점 성능', () => {
   for (let i = 0; i < 9000; i++) { days.push(s + i); dd.push(-((i * 7) % 50) / 100); }
   const t0 = performance.now();
   MDD.terrainGrid(days, dd);
-  assert.ok(performance.now() - t0 < 100) // 느린 CI 러너를 감안한 여유 상한;
+  assert.ok(performance.now() - t0 < 100); // 느린 CI 러너를 감안한 여유 상한
 });
