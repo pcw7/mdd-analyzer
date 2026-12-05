@@ -1252,7 +1252,34 @@
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
+  // ---------- 화면 테마: 시스템 | 라이트 | 다크 ----------
+  const THEME_KEY = 'mdd.theme';
+  function themePref() {
+    try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'system'; } catch { return 'system'; }
+  }
+  // 속성·버튼 표시·theme-color 를 맞추고, 바뀐 경우 차트가 토큰을 다시 읽도록 다시 그린다
+  function applyTheme(pref, redraw) {
+    const root = document.documentElement;
+    if (pref === 'system') delete root.dataset.theme; else root.dataset.theme = pref;
+    for (const b of document.querySelectorAll('#theme-toggle button')) b.setAttribute('aria-pressed', String(b.dataset.themePref === pref));
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', css('--ground') || '#f8f8f8');
+    if (redraw) render();
+  }
+  function initTheme() {
+    applyTheme(themePref(), false);
+    $('theme-toggle').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      try { localStorage.setItem(THEME_KEY, b.dataset.themePref); } catch { /* 저장 못 해도 괜찮아요 */ }
+      applyTheme(b.dataset.themePref, true);
+    });
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener('change', () => { if (themePref() === 'system') applyTheme('system', true); });
+  }
+
   async function init() {
+    initTheme();
     $('watchlist').addEventListener('click', (e) => {
       const a = e.target.closest('.watch');
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;

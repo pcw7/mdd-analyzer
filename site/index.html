@@ -11,6 +11,7 @@
   <meta name="theme-color" content="#141414">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <script>try{var t=localStorage.getItem("mdd.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
   <link rel="stylesheet" href="style.css">
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous"></script>
   <script defer src="mode.js"></script>
@@ -42,6 +43,11 @@
       <nav class="watchlist" id="watchlist" aria-label="종목 목록"></nav>
 
       <div class="sidebar-foot">
+        <div class="segmented" id="theme-toggle" role="group" aria-label="화면 테마">
+          <button type="button" data-theme-pref="system" aria-pressed="false">시스템</button>
+          <button type="button" data-theme-pref="light" aria-pressed="false">라이트</button>
+          <button type="button" data-theme-pref="dark" aria-pressed="false">다크</button>
+        </div>
         <p>개인 참고용 비상업 도구예요. 투자 권유가 아니에요.</p>
         <a href="https://github.com/pcw7/mdd-analyzer">GitHub</a>
       </div>
