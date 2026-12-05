@@ -2608,8 +2608,24 @@
         clearTimeout(themeTimer);
         themeTimer = setTimeout(() => root.classList.remove('theme-switching'), 260);
       }
-      render();
+      recolor();
     }
+  }
+
+  // 테마가 바뀌면 CSS 변수에서 색을 읽어 캔버스에 칠한 곳만 다시 그리면 된다: 차트와 하락 달력. 나머지 DOM 은 CSS 가 알아서 바뀐다
+  function recolor() {
+    if (!state.raw || $('result').hidden) return;
+    let views;
+    try {
+      views = getViews();
+    } catch {
+      return; // 계산이 안 되는 상태면 이미 상태 줄에 이유가 떠 있다
+    }
+    if (!views.krw && state.view === 'krw') state.view = 'native';
+    const view = views[state.view];
+    const { base, thresholds } = readSettings();
+    renderChart(view, view.currency, thresholds, MDD.buyLine(view.distribution, base));
+    drawCalendar();
   }
   let themeTimer = 0;
   function initTheme() {
@@ -2788,7 +2804,7 @@
       state.showAllYears = !state.showAllYears;
       render();
     });
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => recolor());
     window.addEventListener('resize', updateScrollHints);
     for (const wrap of document.querySelectorAll('.table-wrap')) wrap.addEventListener('scroll', updateScrollHints, { passive: true });
 
@@ -2827,6 +2843,17 @@
 
   window.addEventListener('online', updateOnlineBadge);
   window.addEventListener('offline', updateOnlineBadge);
+
+  // 예외 경계: 입력·클릭 처리나 그리기에서 잡히지 않은 오류가 나면 화면이 조용히 멈추는 대신 상태 줄에 보인다.
+  // 자세한 내용은 브라우저 콘솔에 그대로 남는다. 이미 오류가 떠 있으면(불러오기 실패 등) 덮어쓰지 않는다
+  function reportError(err) {
+    const msg = err && err.message ? err.message : String(err || '알 수 없는 오류');
+    if (/ResizeObserver loop/.test(msg)) return; // 브라우저 잡음
+    if (state.statusKind === 'error') return;
+    setStatus(`문제가 생겼어요: ${msg}`, 'error');
+  }
+  window.addEventListener('error', (e) => { if (e.error || e.message) reportError(e.error || e.message); });
+  window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
   updateOnlineBadge();
   registerServiceWorker();
   init();
