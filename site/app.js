@@ -51,7 +51,7 @@
     cmpReq: 0,
     cmpKey: '',
     cmpData: null,
-    chartMode: loadChartMode(), // 'dd'(하락률) | 'price'(가격, 로그)
+    chartMode: loadChartMode(), // 'dd'(하락률) | 'price'(가격, 로그) | 'terrain'(지형, 저장하지 않음)
   };
   const cache = new Map();
   let chart = null;
@@ -514,6 +514,7 @@
     renderKpis(view.summary, cur);
     renderLevels(view, cur, thresholds, buy, base);
     renderChart(view, cur, thresholds, buy);
+    renderTerrain(view);
     renderCompareNote(view);
     renderLadder(view, cur, base, buy);
     renderEpisodes(view);
@@ -1372,7 +1373,7 @@
     if (notice) notice.remove();
     canvas.hidden = false;
     const priceMode = state.chartMode === 'price';
-    $('chart-title').textContent = priceMode ? '가격 (로그)' : '고점 대비 하락률';
+    $('chart-title').textContent = priceMode ? '가격 (로그)' : state.chartMode === 'terrain' ? '하락의 지형' : '고점 대비 하락률';
     canvas.setAttribute('aria-label', priceMode
       ? '종가를 로그 눈금으로 그린 가격 차트. 기준가는 점선으로 표시해요. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.'
       : '고점 대비 하락률 추이 차트. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.');
@@ -1607,6 +1608,65 @@
     }
     if (drawing) revealChart(box);
     placePulse(chart);
+  }
+
+  /* ---------- 지형 모드 ---------- */
+
+  const TERRAIN_MAX_WEEK_CELLS = 1600; // 연도 x 53 이 이보다 많으면 월 격자로 줄인다
+  let terrain = null;
+
+  function renderTerrain(view) {
+    const on = state.chartMode === 'terrain';
+    const box = $('chart-box');
+    const cv = $('terrain');
+    box.dataset.terrain = on ? '1' : '0';
+    $('terrain-summary').textContent = '';
+    $('chart-sub').classList.toggle('terrain-sub', on);
+    if (!on) return;
+    if (typeof Terrain === 'undefined' || typeof MDD.terrainGrid !== 'function') {
+      $('chart-sub').textContent = '지형을 그릴 수 없어요.';
+      return;
+    }
+    cv.hidden = false;
+    if (!terrain) terrain = Terrain.create(cv, {});
+    const sr = view.series;
+    const nYears = new Date(sr.days[sr.days.length - 1] * 864e5).getUTCFullYear() - new Date(sr.days[0] * 864e5).getUTCFullYear() + 1;
+    const step = nYears * 53 > TERRAIN_MAX_WEEK_CELLS ? 'month' : 'week';
+    const grid = MDD.terrainGrid(sr.days, sr.dd, { step });
+    terrain.setColors({
+      top0: css('--accent-color'), top1: css('--negative'), side: 0.55, grid: css('--grid'),
+      text: css('--muted'), font: `11px ${css('--font')}`, bg: css('--surface'),
+    });
+    terrain.setData(grid);
+    terrain.resize();
+    terrain.render();
+
+    const minTxt = `${(grid.min * 100).toFixed(0).replace('-', '−')}%`;
+    const sub = $('chart-sub');
+    sub.classList.remove('live');
+    sub.classList.add('terrain-sub');
+    sub.replaceChildren(el('span', { class: 'terrain-legend' },
+      el('span', { text: `높을수록 깊은 하락 · 색은 청록(0%)→파랑(최저 ${minTxt})` }),
+      el('span', { class: 'terrain-ramp', 'aria-hidden': 'true' })));
+
+    const rows = grid.years.map((y, i) => {
+      let m = 0;
+      for (const c of grid.cells[i]) if (c && c.v < m) m = c.v;
+      return { y, m };
+    }).filter((r) => r.m < 0).sort((a, b) => a.m - b.m).slice(0, 3);
+    $('terrain-summary').textContent = rows.length
+      ? `가장 깊은 해는 ${rows.map((r, i) => `${r.y}년(${(r.m * 100).toFixed(1).replace('-', '−')}%)`).join(', ')} 순이에요.`
+      : '하락이 없었어요.';
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    let lastW = 0, lastH = 0;
+    new ResizeObserver((entries) => {
+      const r = entries[0].contentRect;
+      if (r.width === lastW && r.height === lastH) return;
+      lastW = r.width; lastH = r.height;
+      if (state.chartMode === 'terrain' && terrain) { terrain.resize(); terrain.render(); }
+    }).observe($('chart-box'));
   }
 
   /* ---------- 표 ---------- */
@@ -2183,8 +2243,8 @@
     $('chart-mode').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      state.chartMode = b.dataset.mode === 'price' ? 'price' : 'dd';
-      try { localStorage.setItem('mdd.chartMode', state.chartMode); } catch { /* 저장 못 해도 괜찮아요 */ }
+      state.chartMode = b.dataset.mode === 'price' ? 'price' : b.dataset.mode === 'terrain' ? 'terrain' : 'dd';
+      try { if (state.chartMode !== 'terrain') localStorage.setItem('mdd.chartMode', state.chartMode); } catch { /* 저장 못 해도 괜찮아요 */ }
       render();
     });
     $('compare-select').addEventListener('change', (e) => loadCompare(e.target.value));

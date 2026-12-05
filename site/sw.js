@@ -4,7 +4,7 @@ const VERSION = 'v4'; // 디자인 7단계(살아 있는 느낌: 그려지는 �
 const CACHE = `mdd-${VERSION}`;
 const CHART_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
 const SHELL = [
-  './', 'index.html', 'app.js', 'mdd.js', 'format.js', 'mode.js', 'style.css', 'manifest.webmanifest',
+  './', 'index.html', 'app.js', 'mdd.js', 'terrain.js', 'format.js', 'mode.js', 'style.css', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 
