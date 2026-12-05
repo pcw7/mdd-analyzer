@@ -643,6 +643,7 @@
       `${fmtDay(s.first_day)} ~ ${fmtDay(s.last_day)} · ${int(s.days)}거래일`,
       staleNote(raw),
     ].filter(Boolean).join(' · ');
+    $('sr-live').textContent = `${title}, 고점 대비 ${pct(s.current_dd)}`;
     renderShare();
 
     // 이 화면의 발견: 지금 위치와, 그게 역사적으로 얼마나 흔한지
@@ -1710,11 +1711,12 @@
     const overlayMode = state.chartMode === 'overlay';
     $('chart-title').textContent = priceMode ? '가격 (로그)' : overlayMode ? '고점 기준 겹쳐 보기' : '고점 대비 하락률';
     $('chart-sub').classList.toggle('no-brush', overlayMode);
+    const period = `${fmtDay(s.first_day)}~${fmtDay(s.last_day)}`;
     canvas.setAttribute('aria-label', priceMode
-      ? '종가를 로그 눈금으로 그린 가격 차트. 기준가는 점선으로 표시해요. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.'
+      ? `종가를 로그 눈금으로 그린 가격 차트, ${period}. 현재 ${money(s.last_close, cur)}, 최고가 ${money(s.ath, cur)}. 기준가는 점선으로 표시해요. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.`
       : overlayMode
-        ? '과거 하락장들과 지금의 하락을 고점일을 0일로 맞춰 겹쳐 그린 차트. 수치는 하락장 기록 표에서 볼 수 있어요.'
-        : '고점 대비 하락률 추이 차트. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.');
+        ? `과거 하락장들과 지금의 하락(고점 대비 ${pct(s.current_dd)})을 고점일을 0일로 맞춰 겹쳐 그린 차트. 수치는 하락장 기록 표에서 볼 수 있어요.`
+        : `고점 대비 하락률 추이 차트, ${period}. 지금 ${pct(s.current_dd)}, 가장 깊었던 때 ${pct(s.mdd)}. 수치는 하락 사다리와 연도별 요약 표에서 볼 수 있어요.`);
     const sr = main.series;
     const n = sr.days.length;
     const pts = new Array(n);
