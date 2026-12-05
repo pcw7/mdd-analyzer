@@ -584,3 +584,27 @@ test('buildViews: 기간·배당·환율 조합과 오류 문장', () => {
   assert.throws(() => MDD.buildViews(raw, { start: '1970-01-05', end: '1970-01-02' }), /시작일이 종료일보다/);
   assert.throws(() => MDD.buildViews(raw, { start: '1970-01-06' }), /너무 적어요/);
 });
+
+test('periodStats: 최근 N일·올해·전체의 수익률과 그 기간 최대 하락, 자료가 짧은 기간은 null', () => {
+  // 2025-12-01(월)부터 평일 30일: 100 에서 하루 1씩 오르다 20일째에 10 빠지고 다시 오름
+  const days = weekdays('2025-12-01', 30);
+  const px = days.map((_, i) => (i < 20 ? 100 + i : 100 + i - 10));
+  const r = Object.fromEntries(MDD.periodStats(days, px).map((p) => [p.key, p]));
+  assert.equal(r.all.startDay, days[0]);
+  assert.ok(close(r.all.ret, px[29] / 100 - 1));
+  assert.ok(close(r.all.mdd, px[20] / px[19] - 1)); // 119 → 110
+  // 올해: 2026 년 첫 거래일(1/1 은 목요일) 직전 종가가 기준
+  const jan1 = MDD.isoToDay('2026-01-01');
+  const i0 = days.findIndex((d) => d >= jan1);
+  assert.equal(r.ytd.startDay, days[i0]);
+  assert.ok(close(r.ytd.ret, px[29] / px[i0 - 1] - 1));
+  // 30일 창: 기준은 창 시작 직전 거래일
+  const from = days[29] - 30;
+  const j0 = days.findIndex((d) => d >= from);
+  assert.equal(r['1m'].startDay, days[j0]);
+  assert.ok(close(r['1m'].ret, px[29] / px[j0 - 1] - 1));
+  // 자료(약 6주)보다 긴 창은 null
+  assert.equal(r['3m'].ret, null);
+  assert.equal(r['1y'].startDay, null);
+  assert.deepEqual(MDD.periodStats([1], [1]).map((p) => p.ret), MDD.PERIODS.map(() => null));
+});

@@ -528,6 +528,37 @@
     };
   }
 
+  // 기간별 등락(2차 디자인 5단계): 마지막 거래일 기준 최근 N일(달력일)·올해·전체의 수익률과 그 기간 안의 최대 하락.
+  // 기준 종가는 창 시작 직전 거래일의 종가(올해 = 작년 마지막 종가). 자료가 창보다 짧으면 ret·mdd·startDay 는 null
+  const PERIODS = [
+    { key: '1m', label: '1개월', days: 30 }, { key: '3m', label: '3개월', days: 91 }, { key: 'ytd', label: '올해' },
+    { key: '1y', label: '1년', days: 365, years: 1 }, { key: '3y', label: '3년', days: 1096, years: 3 },
+    { key: '5y', label: '5년', days: 1826, years: 5 }, { key: '10y', label: '10년', days: 3652, years: 10 },
+    { key: 'all', label: '전체', years: 0 },
+  ];
+  function periodStats(days, close, periods = PERIODS) {
+    const n = days.length;
+    const none = (p) => ({ ...p, ret: null, mdd: null, startDay: null });
+    if (n < 2) return periods.map(none);
+    const last = days[n - 1];
+    const jan1 = isoToDay(`${dayToISO(last).slice(0, 4)}-01-01`);
+    return periods.map((p) => {
+      const from = p.key === 'all' ? days[0] : p.key === 'ytd' ? jan1 : last - p.days;
+      const i0 = lowerBound(days, from); // 창 안의 첫 거래일
+      if (i0 >= n || (p.key !== 'all' && i0 === 0)) return none(p);
+      const base = p.key === 'all' ? close[0] : close[i0 - 1];
+      if (!(base > 0)) return none(p);
+      let peak = base;
+      let mdd = 0;
+      for (let i = i0; i < n; i++) {
+        if (close[i] > peak) peak = close[i];
+        const d = close[i] / peak - 1;
+        if (d < mdd) mdd = d;
+      }
+      return { ...p, ret: close[n - 1] / base - 1, mdd, startDay: days[i0] };
+    });
+  }
+
   function lowerBound(arr, x) {
     let lo = 0;
     let hi = arr.length;
@@ -651,5 +682,6 @@
     analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge, calendarGrid, overlayPaths, costStats, formatPlan, parsePlan,
     checkSeries, checkPrices, checkIndex,
     parseSettings, buildViews, levelStatus, levelCopyText, presetStart, checkLadder,
+    periodStats, PERIODS,
   };
 });

@@ -732,3 +732,24 @@ body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padd
 .level.is-flash { animation: level-flash 1.2s ease-out; }
 @keyframes level-flash { from { background: color-mix(in srgb, var(--accent-color) 18%, transparent); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .level.is-flash { animation: none; } }
+
+/* ---------- 기간 칩 (2차 디자인 5단계) ----------
+   기간 이름 + 그 기간 수익률(한국식 색)을 한 칩에. 누르면 조회 기간이 바뀐다(KPI·표·차트 모두). 좁으면 가로 스크롤.
+   날짜 직접 입력은 데스크톱에서도 '직접'을 눌렀을 때만 */
+.periods { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 0; }
+.periods::-webkit-scrollbar { display: none; }
+.period {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 9px;
+  border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--muted);
+  font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; white-space: nowrap;
+}
+.period:hover { color: var(--text); border-color: var(--control); }
+.period[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: 500; }
+.period[aria-pressed="true"] .period-ret { color: inherit; }
+.period-ret { font-weight: 600; font-variant-numeric: tabular-nums; }
+.period-ret.gain { color: var(--positive); }
+.period-ret.loss { color: var(--negative); }
+.period:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.filters .dates { display: none; }
+body.dates-open .filters .dates { display: flex; }
+@media (pointer: coarse) { .period { height: 36px; } }

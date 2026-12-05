@@ -525,6 +525,7 @@
     renderTitle(views, view, cur);
     renderHero(view, cur, thresholds, buy);
     renderKpis(view.summary, cur);
+    renderPeriods();
     renderLevels(view, cur, thresholds, buy, base);
     renderCost(view, cur);
     renderChart(view, cur, thresholds, buy);
@@ -869,6 +870,35 @@
           `${fmtDay(longest.peak_day)} ~ ${longest.recovered ? fmtDay(longest.recovery_day) : '회복 중'}`)
         : kpi('최장 하락 기간', '–', '조회 기간 내내 최고가를 경신했어요'),
     );
+  }
+
+  // 기간 칩(2차 디자인 5단계): 기간 이름 + 그 기간 수익률(전체 자료 기준, 배당 반영이면 조정 종가). 자료가 창보다 짧은 기간은 만들지 않는다.
+  // 연 단위 칩은 data-years(프리셋), 1개월~올해는 data-start(그 날짜를 직접 입력한 것과 같은 경로)
+  function renderPeriods() {
+    const raw = state.raw;
+    const closeArr = $('adjusted').checked && raw.adj ? raw.adj : raw.close;
+    const box = $('presets');
+    for (const b of box.querySelectorAll('.period[data-years], .period[data-start]')) b.remove();
+    const custom = $('custom-range');
+    const fmtRet = (v) => signedPct(v, Math.abs(v) >= 1 ? 0 : 1); // 100% 넘으면 소수 없이
+    for (const p of MDD.periodStats(raw.d, closeArr)) {
+      if (p.ret == null) continue;
+      const name = p.key === 'all' ? '전체 기간' : p.key === 'ytd' ? '올해 들어' : `최근 ${p.label}`;
+      const attrs = {
+        type: 'button', class: 'period',
+        title: `${name} ${fmtRet(p.ret)} · 그 기간 최대 하락 ${pct(p.mdd)}`,
+        'aria-label': `${name} 수익률 ${fmtRet(p.ret)}, 최대 하락 ${pct(p.mdd)}. 누르면 조회 기간이 바뀌어요`,
+      };
+      if (p.years != null) attrs['data-years'] = String(p.years);
+      else attrs['data-start'] = MDD.dayToISO(p.startDay);
+      box.insertBefore(el('button', attrs,
+        el('span', { class: 'period-label', text: p.label }),
+        el('span', { class: `period-ret${p.ret > 0.00005 ? ' gain' : p.ret < -0.00005 ? ' loss' : ''}`, text: fmtRet(p.ret) })), custom);
+    }
+    markPreset();
+    // 좁은 화면: 눌린 칩이 가로 스크롤 밖에 있으면 보이게(세로 스크롤은 건드리지 않는다)
+    const on = box.querySelector('.period[aria-pressed="true"]');
+    if (on && (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = Math.max(0, on.offsetLeft - 8);
   }
 
   function fillLevel(row, view, cur, level, extra) {
@@ -2637,8 +2667,14 @@
     for (const b of $('presets').querySelectorAll('button[data-years]')) {
       b.setAttribute('aria-pressed', String(Number(b.dataset.years) === state.preset));
     }
+    let chipHit = false;
+    for (const b of $('presets').querySelectorAll('button[data-start]')) {
+      const hit = state.preset == null && !$('end').value && $('start').value === b.dataset.start;
+      b.setAttribute('aria-pressed', String(hit));
+      chipHit = chipHit || hit;
+    }
     const open = document.body.classList.contains('dates-open');
-    $('custom-range').setAttribute('aria-pressed', String(state.preset == null || open));
+    $('custom-range').setAttribute('aria-pressed', String(open || (state.preset == null && !chipHit)));
     $('custom-range').setAttribute('aria-expanded', String(open));
   }
 
@@ -2859,7 +2895,15 @@
         return;
       }
       document.body.classList.remove('dates-open');
-      applyPreset(Number(b.dataset.years));
+      if (b.dataset.start != null) {
+        // 1개월·3개월·6개월·올해: 그 시작일을 직접 입력한 것과 같다
+        $('start').value = b.dataset.start;
+        $('end').value = '';
+        state.preset = null;
+        markPreset();
+      } else {
+        applyPreset(Number(b.dataset.years));
+      }
       updateUrl();
       rangeChanged = true;
       try { render(); } finally { rangeChanged = false; }
@@ -2938,6 +2982,7 @@
     const plan = MDD.parsePlan(p.get('plan'));
     if (plan) applyPlan(plan);
     state.preset = $('start').value || $('end').value ? null : 0;
+    if (state.preset == null) document.body.classList.add('dates-open');
     markPreset();
 
     await start(p);
