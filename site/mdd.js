@@ -255,6 +255,20 @@
     return { count, last_day: last };
   }
 
+  // 기준(level, 예: -0.2)에 닿은 뒤 그 하락장의 최종 저점까지 더 빠진 폭. 회복이 끝난 하락장만 센다(진행 중인 것은 저점을 모르니까).
+  // 폭은 기준가 대비 저점가의 등락률((1+depth)/(1+level)-1, 0 이하). 닿은 하락장이 없으면 null. floor 는 0.5% 안에서 멈춘 횟수
+  function afterLevel(episodes, level) {
+    const hit = (episodes || []).filter((e) => e.recovered && e.depth <= level + EPS);
+    if (!hit.length) return null;
+    const drops = hit.map((e) => (1 + e.depth) / (1 + level) - 1);
+    return {
+      count: hit.length,
+      avg: drops.reduce((a, b) => a + b, 0) / drops.length,
+      worst: Math.min(...drops),
+      floor: drops.filter((d) => d > -0.005).length,
+    };
+  }
+
   // 분할매수 계획(기준별 몫)대로 과거 하락장마다 샀다면 어땠는지 계산한다.
   // plan: { budget, levels: [{ name, level, share }] } (share 합이 1보다 작으면 남는 몫은 현금)
   // 비교 대상: 첫 체결일에 예산 전부를 한 번에 사기(lump), 첫 체결일부터 매달 나눠 사기(dca)
@@ -375,6 +389,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel,
   };
 });

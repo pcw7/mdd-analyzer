@@ -403,3 +403,17 @@ test('todayPlan: 닿은 기준이 없으면 다음 기준까지의 거리만, �
   assert.equal(MDD.todayPlan(-0.5, levels, 100).next, null);
   assert.equal(MDD.todayPlan(-0.5, [{ name: '기준1', level: 0, share: 1 }], 100).reached.length, 0);
 });
+
+test('afterLevel: 기준에 닿은 뒤 저점까지 더 빠진 폭 — 회복된 하락장만, 기준가 대비', () => {
+  const eps = [
+    { depth: -0.3, recovered: true }, { depth: -0.2, recovered: true },
+    { depth: -0.1, recovered: true }, { depth: -0.5, recovered: false },
+  ];
+  const a = MDD.afterLevel(eps, -0.2);
+  assert.equal(a.count, 2);
+  assert.ok(close(a.worst, 0.7 / 0.8 - 1));
+  assert.ok(close(a.avg, (0.7 / 0.8 - 1) / 2));
+  assert.equal(a.floor, 1);
+  assert.equal(MDD.afterLevel(eps, -0.6), null);
+  assert.equal(MDD.afterLevel([], -0.1), null);
+});

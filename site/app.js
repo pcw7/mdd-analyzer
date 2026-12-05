@@ -854,6 +854,12 @@
       const h = MDD.levelHits(view.series.days, view.series.dd, view.episodes, level);
       if (!h.count && h.last_day == null) sub.append(' · 과거에 닿은 적 없어요');
       else sub.append(` · 과거 ${h.count}번 도달 · ${h.last_day === s.last_day ? '지금 도달 중' : `마지막 ${fmtDay(h.last_day)}`}`);
+      // 닿은 뒤 저점까지 더 빠진 폭: "지금 사도 되나"의 핵심 숫자. 회복이 끝난 하락장만
+      const a = MDD.afterLevel(view.episodes, level);
+      if (a) {
+        const tail = a.floor === a.count ? '거기가 바닥' : `최악 ${pct(-a.worst)}${a.floor ? `, ${a.floor}번은 거기가 바닥` : ''}`;
+        sub.append(` · 닿은 뒤 평균 ${pct(-a.avg)} 더 빠짐(${tail})`);
+      }
     }
   }
 
