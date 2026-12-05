@@ -355,6 +355,36 @@
     adj.closest('label').title = raw.adj ? '' : '이 종목은 배당 반영 가격이 종가와 같아요.';
   }
 
+  // 공유 페이지 폴더: index.json의 file에서 .json을 뗀 이름. static 모드에서 목록에 있는 종목만
+  function shareStem() {
+    if (MODE !== 'static' || !state.raw) return null;
+    const q = norm(state.raw.code || '');
+    const e = entries().find((x) => [x.code, x.symbol].some((v) => v && norm(v) === q));
+    return e && e.file ? e.file.replace(/\.json$/i, '') : null;
+  }
+
+  function renderShare() {
+    const btn = $('share-link');
+    btn.hidden = !shareStem();
+    btn.textContent = '링크 복사';
+  }
+
+  async function copyShareLink() {
+    const stem = shareStem();
+    if (!stem) return;
+    const dir = location.pathname.replace(/[^/]*$/, '');
+    const url = `${location.origin}${dir}s/${stem}/`;
+    const btn = $('share-link');
+    try {
+      await navigator.clipboard.writeText(url);
+      btn.textContent = '복사했어요';
+      clearTimeout(copyShareLink.timer);
+      copyShareLink.timer = setTimeout(() => { btn.textContent = '링크 복사'; }, 2000);
+    } catch {
+      window.prompt('이 링크를 복사해 주세요', url);
+    }
+  }
+
   function renderTitle(views, view, cur) {
     const raw = state.raw;
     const s = view.summary;
@@ -370,6 +400,7 @@
       `${CURRENCY_NAMES[cur] || cur} 기준${views.adjusted ? ' · 배당 반영' : ''}`,
     ].filter(Boolean);
     $('symbol-meta').textContent = parts.join(' · ');
+    renderShare();
 
     // 이 화면의 발견: 지금 위치와, 그게 역사적으로 얼마나 흔한지
     const f = $('finding');
@@ -1154,6 +1185,7 @@
       try { localStorage.setItem('mdd.chartMode', state.chartMode); } catch { /* 저장 못 해도 괜찮아요 */ }
       render();
     });
+    $('share-link').addEventListener('click', copyShareLink);
     loadLadderInputs();
     for (const id of ['ladder-budget', 'ladder-s0', 'ladder-s1', 'ladder-s2', 'ladder-s3']) {
       $(id).addEventListener('input', () => {

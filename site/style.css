@@ -377,3 +377,11 @@ tr.buy .meter > span { background: var(--primary); }
 .loss { color: var(--negative); }
 .ladder-foot { line-height: 1.6; }
 #ladder-table td, #ladder-table th { white-space: nowrap; }
+
+/* 공유 링크 복사 */
+.mini-btn {
+  margin-top: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--control); border-radius: var(--radius-control);
+  background: var(--surface); color: var(--muted); font: inherit; font-size: var(--fs-small); cursor: pointer;
+}
+.mini-btn:hover { color: var(--text); }
+.mini-btn[hidden] { display: none; }
