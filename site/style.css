@@ -303,6 +303,7 @@ body.vt #result { transition: none; }
 .panel-head h2 { font-size: var(--fs-section); line-height: 22px; font-weight: 500; }
 .meta { color: var(--faint); font-size: var(--fs-small); }
 .panel-note { margin-top: 10px; color: var(--faint); font-size: var(--fs-small); }
+.lede { margin: -4px 0 12px; color: var(--muted); font-size: 13px; line-height: 18px; } /* 용어 첫 등장 풀이(3차 3단계-1): 패널 머리 아래 한 줄 */
 .panel-note:empty { display: none; }
 /* 하락 달력: 하락장 기록 위의 접이식 블록, 캔버스 하나 */
 .calendar { margin-top: 10px; }
