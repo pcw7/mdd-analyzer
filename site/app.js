@@ -1531,7 +1531,7 @@
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(left, top, w, h, 4); else ctx.rect(left, top, w, h);
         ctx.fill();
-        ctx.fillStyle = c.surface;
+        ctx.fillStyle = inkOn(chip.color, c);
         ctx.fillText(chip.label, left + 6, top + h / 2 + 0.5);
       }
 
@@ -1559,6 +1559,21 @@
     if (!m) return hex;
     const n = parseInt(m[1], 16);
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  }
+  // 상대 밝기(WCAG). #rrggbb 가 아니면 null
+  function relLum(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+    if (!m) return null;
+    const n = parseInt(m[1], 16);
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f((n >> 16) & 255) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255);
+  }
+  // 색 바탕(청록·주황 칩) 위 글자색: 면색과 잉크색 중 대비가 큰 쪽. 다크는 면색(어두움), 라이트는 잉크색(어두움)이 뽑힌다 — 라이트의 흰 글자는 3.4:1 이라 미달
+  function inkOn(bg, c) {
+    const lb = relLum(bg), ls = relLum(c.surface), lt = relLum(c.text);
+    if (lb == null || ls == null || lt == null) return c.surface;
+    const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    return ratio(lb, lt) > ratio(lb, ls) ? c.text : c.surface;
   }
 
   // 소수 없는 금액(차트 눈금·기준가 이름용)
