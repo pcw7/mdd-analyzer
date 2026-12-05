@@ -716,6 +716,24 @@
     return shown.length;
   }
 
+  // 표 위 한 줄 안내: 지금 하락이 과거 하락장 중 몇 번째인지
+  function renderEpisodesNow(episodes) {
+    const minPct = pct(-EPISODE_MIN_DEPTH, 0).replace('%', '');
+    const r = MDD.currentRank(episodes, EPISODE_MIN_DEPTH);
+    const pastDeep = episodes.filter((e) => e.recovered && e.depth <= EPISODE_MIN_DEPTH + 1e-12).length;
+    let text;
+    if (r && r.depth_rank != null) {
+      text = `지금 하락(${pct(r.current.depth)} · ${span(r.current.calendar_days)})은 ${minPct}% 넘게 빠진 과거 ${r.count}번 중 깊이 ${r.depth_rank}번째, 기간 ${r.length_rank}번째예요.`;
+    } else if (r) {
+      text = `지금은 ${pct(r.current.depth)} 빠진 상태예요. ${minPct}% 넘게 빠진 하락장은 ${r.count ? `과거 ${r.count}번 있었어요.` : '아직 없었어요.'}`;
+    } else if (pastDeep) {
+      text = `지금은 최고가예요. ${minPct}% 넘게 빠진 하락장은 과거 ${pastDeep}번 있었어요.`;
+    } else {
+      text = `${minPct}% 넘게 빠진 적이 없어요.`;
+    }
+    $('episodes-now').textContent = text;
+  }
+
   function renderEpisodes(view, ladderRows) {
     const all = view.episodes.filter((e) => e.depth <= EPISODE_MIN_DEPTH + 1e-12).reverse();
     const mdd = view.summary.mdd;
@@ -730,13 +748,14 @@
       el('th', { text: '회복 기간' })));
 
     const body = el('tbody', {}, list.length
-      ? list.map((e) => el('tr', { title: e.recovered ? `${fmtDay(e.recovery_day)} 회복 · 전체 ${span(e.calendar_days)}` : '아직 회복 중' },
+      ? list.map((e) => el('tr', { class: e.recovered ? null : 'current', title: e.recovered ? `${fmtDay(e.recovery_day)} 회복 · 전체 ${span(e.calendar_days)}` : '아직 회복 중' },
         el('td', { text: `${fmtDay(e.peak_day)} → ${fmtDay(e.trough_day)}` }),
         el('td', {}, Math.abs(e.depth - mdd) < 1e-12 ? el('strong', { text: pct(e.depth) }) : pct(e.depth)),
         el('td', { text: span(e.trough_day - e.peak_day) }),
         el('td', {}, e.recovered ? span(e.recovery_day - e.trough_day) : pill('회복 중'))))
       : el('tr', { class: 'empty-row' }, el('td', { colspan: '4', text: '조회 기간에 10% 넘게 빠진 적이 없어요.' })));
     $('episodes').replaceChildren(head, body);
+    renderEpisodesNow(view.episodes);
 
     const more = $('episodes-more');
     more.hidden = all.length <= cap;

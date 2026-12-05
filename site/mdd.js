@@ -214,6 +214,21 @@
     return 1 / (1 + dd) - 1;
   }
 
+  // 지금 진행 중인 하락(마지막 구간이 회복 전)이 minDepth 이하로 깊은 과거 구간들 중 몇 번째인지.
+  // 진행 중인 하락이 없으면 null. 지금 하락이 minDepth보다 얕으면 순위는 null. 동률은 같은 순위
+  function currentRank(episodes, minDepth) {
+    const last = episodes && episodes.length ? episodes[episodes.length - 1] : null;
+    if (!last || last.recovered) return null;
+    const deep = episodes.filter((e) => e.depth <= minDepth + EPS);
+    const isDeep = last.depth <= minDepth + EPS;
+    return {
+      current: last,
+      count: deep.length,
+      depth_rank: isDeep ? deep.filter((e) => e.depth < last.depth - EPS).length + 1 : null,
+      length_rank: isDeep ? deep.filter((e) => e.total_days > last.total_days).length + 1 : null,
+    };
+  }
+
   function lowerBound(arr, x) {
     let lo = 0;
     let hi = arr.length;
@@ -246,6 +261,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine, recoverNeeded,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank,
   };
 });

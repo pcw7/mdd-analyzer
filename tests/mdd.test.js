@@ -228,3 +228,32 @@ test('analyze 요약에 회복 필요 수익률이 들어간다', () => {
   assert.ok(close(r.summary.mdd_recover_needed, 1.0));
   assert.ok(close(r.summary.recover_needed, 1 / 0.8 - 1));
 });
+
+const ep = (depth, total_days, recovered) => ({ depth, total_days, calendar_days: total_days, recovered });
+
+test('현재 순위: 진행 중인 깊은 하락은 깊이·기간 순위를 센다', () => {
+  const eps = [ep(-0.3, 100, true), ep(-0.12, 50, true), ep(-0.05, 10, true), ep(-0.2, 30, false)];
+  const r = MDD.currentRank(eps, -0.10);
+  assert.equal(r.count, 3);
+  assert.equal(r.depth_rank, 2);
+  assert.equal(r.length_rank, 3);
+  assert.equal(r.current, eps[3]);
+});
+
+test('현재 순위: 진행 중이지만 얕은 하락은 순위가 null, count는 그대로', () => {
+  const r = MDD.currentRank([ep(-0.3, 100, true), ep(-0.05, 10, false)], -0.10);
+  assert.equal(r.count, 1);
+  assert.equal(r.depth_rank, null);
+  assert.equal(r.length_rank, null);
+});
+
+test('현재 순위: 최고가 상태(마지막이 회복됨)이거나 구간이 없으면 null', () => {
+  assert.equal(MDD.currentRank([ep(-0.3, 100, true)], -0.10), null);
+  assert.equal(MDD.currentRank([], -0.10), null);
+});
+
+test('현재 순위: 동률은 같은 순위로 센다', () => {
+  const r = MDD.currentRank([ep(-0.2, 30, true), ep(-0.2, 30, false)], -0.10);
+  assert.equal(r.depth_rank, 1);
+  assert.equal(r.length_rank, 1);
+});
