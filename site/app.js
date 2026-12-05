@@ -1384,7 +1384,8 @@
         const box = { left, right: left + w, top: a.top - 22, bottom: a.top - 8 };
         if (notes.some((p) => overlaps(p, box))) continue;
         notes.push(box);
-        ctx.strokeStyle = c.text;
+        const ink = n.muted ? c.muted : c.text; // 과거 주석은 회색
+        ctx.strokeStyle = ink;
         ctx.lineWidth = 1;
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
@@ -1394,13 +1395,33 @@
         ctx.setLineDash([]);
         ctx.beginPath();
         ctx.arc(px, py, 4, 0, Math.PI * 2);
-        ctx.fillStyle = c.text;
+        ctx.fillStyle = ink;
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = c.surface;
         ctx.stroke();
-        ctx.fillStyle = c.text;
+        ctx.fillStyle = ink;
         ctx.fillText(n.label, left, a.top - 11);
+      }
+
+      // 끝값 칩: 선이 끝나는 오른쪽 여백에 지금 값을 색 바탕 칩으로. 위에서부터 놓고 겹치면 아래로 비킨다
+      const chips = (opts.endChips || []).map((ch) => ({ ...ch, py: y.getPixelForValue(ch.y) })).sort((p, q) => p.py - q.py);
+      let lastBottom = -Infinity;
+      ctx.font = `600 11px ${c.font}`;
+      ctx.textBaseline = 'middle';
+      for (const chip of chips) {
+        const w = Math.ceil(ctx.measureText(chip.label).width) + 12;
+        const h = 18;
+        let top = clamp(Math.round(chip.py - h / 2), a.top, a.bottom - h);
+        if (top < lastBottom + 2) top = Math.min(lastBottom + 2, a.bottom - h);
+        lastBottom = top + h;
+        const left = Math.round(a.right) + 6;
+        ctx.fillStyle = chip.color;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(left, top, w, h, 4); else ctx.rect(left, top, w, h);
+        ctx.fill();
+        ctx.fillStyle = c.surface;
+        ctx.fillText(chip.label, left + 6, top + h / 2 + 0.5);
       }
       ctx.restore();
     },
@@ -1598,14 +1619,14 @@
     for (const p of ov.past) ds.push({ ...base, label: fmtDay(p.peak_day), data: toPts(p.pts), borderColor: grey, borderWidth: 1, order: 2 });
     let deepest = 0;
     for (const d of ds) for (const p of d.data) if (p.y < deepest) deepest = p.y;
-    const step = deepest < -30 ? 20 : deepest < -15 ? 10 : 5;
+    const step = deepest < -50 ? 25 : deepest < -30 ? 20 : deepest < -15 ? 10 : 5; // 가로 격자 3~5개
     const ymin = Math.max(-100, Math.floor((deepest - step * 0.25) / step) * step);
     cfg.data.datasets = ds;
     const o = cfg.options;
     o.scales.x = { type: 'linear', min: 0, max: maxDays, grid: { display: false }, border: { display: false }, ticks: { color: c.faint, maxRotation: 0, maxTicksLimit: 8, callback: dayTick } };
     o.scales.y.min = ymin;
     o.scales.y.ticks.stepSize = step;
-    o.plugins.overlay = { lines: [], notes: [], colors: c, off: true };
+    o.plugins.overlay = { lines: [], notes: [], endChips: [], colors: c, off: true };
     o.plugins.crosshair = { ...o.plugins.crosshair, off: true };
     o.plugins.legend = { display: false };
     if (o.plugins.decimation) o.plugins.decimation.enabled = false;
@@ -1684,7 +1705,7 @@
 
     // y 눈금: 둥근 간격 4~7개, 맨 아래 눈금은 가장 깊은 값(최대 하락·기준선)보다 아래
     const deepest = Math.min(s.mdd * 100, cmpData ? cmpData.cmp.summary.mdd * 100 : 0, ...thresholds.map((t) => t.level * 100), buy ? buy.level : 0);
-    const step = deepest < -30 ? 20 : deepest < -15 ? 10 : 5;
+    const step = deepest < -50 ? 25 : deepest < -30 ? 20 : deepest < -15 ? 10 : 5; // 가로 격자 3~5개
     const ymin = Math.max(-100, Math.floor((deepest - step * 0.25) / step) * step);
 
     const lines = [];
@@ -1706,12 +1727,20 @@
 
     // 주석: 현재 위치, 최대 하락 지점
     const mddI = sr.days.indexOf(s.mdd_day);
-    const notes = [{ x: pts[n - 1].x, y: pts[n - 1].y, label: `현재 ${pct(s.current_dd)}` }];
-    if (mddI >= 0 && mddI !== n - 1) notes.push({ x: pts[mddI].x, y: pts[mddI].y, label: `최대 하락 ${pct(s.mdd)} · ${fmtDay(s.mdd_day).slice(0, 7)}` });
+    // 2차 디자인 2단계-2: '현재' 값은 선이 끝나는 오른쪽 여백의 끝값 칩이 말하고, 과거 주석(최대 하락·고점)은 회색
+    const notes = [];
+    if (mddI >= 0 && mddI !== n - 1) notes.push({ x: pts[mddI].x, y: pts[mddI].y, label: `최대 하락 ${pct(s.mdd)} · ${fmtDay(s.mdd_day).slice(0, 7)}`, muted: true });
     if (priceMode) {
       const peakI = sr.days.indexOf(s.mdd_peak_day);
-      if (peakI >= 0 && peakI !== mddI) notes.push({ x: pts[peakI].x, y: pts[peakI].y, label: `고점 ${fmtDay(s.mdd_peak_day).slice(0, 7)}` });
+      if (peakI >= 0 && peakI !== mddI) notes.push({ x: pts[peakI].x, y: pts[peakI].y, label: `고점 ${fmtDay(s.mdd_peak_day).slice(0, 7)}`, muted: true });
     }
+    // 끝값 칩: 주 종목(청록)과 비교 종목(주황). 칩이 들어갈 만큼 오른쪽 여백을 글자 폭으로 잡는다
+    const last = pts[n - 1];
+    const endChips = [{ y: last.y, label: priceMode ? money(last.c, cur) : pct(last.d / 100), color: c.hue }];
+    if (cmpPts && cmpPts.length) { const q = cmpPts[cmpPts.length - 1]; endChips.push({ y: q.y, label: pct(q.d / 100), color: c.chart2 }); }
+    const mctx = canvas.getContext('2d');
+    mctx.font = `600 11px ${c.font}`;
+    const padRight = Math.ceil(Math.max(...endChips.map((ch) => mctx.measureText(ch.label).width))) + 12 + 8;
     // 가격 모드의 y 범위: 종가와 기준가가 모두 들어가게 약간 여유를 둔다
     let pmin = Infinity;
     if (priceMode) {
@@ -1793,7 +1822,7 @@
         normalized: true,
         interaction: { mode: 'nearest', axis: 'x', intersect: false },
         events: ['mousemove', 'mouseout', 'click', 'touchstart', 'touchmove', 'touchend', 'touchcancel'],
-        layout: { padding: { top: 26, right: 4 } },
+        layout: { padding: { top: 26, right: padRight } },
         plugins: {
           legend: {
             display: !!cmpPts,
@@ -1802,7 +1831,7 @@
             labels: { color: c.muted, boxWidth: 14, boxHeight: 2, padding: 16, font: { size: 12 }, usePointStyle: false, filter: (item, data) => !data.datasets[item.datasetIndex].hideInLegend },
           },
           decimation: { enabled: true, algorithm: 'min-max' },
-          overlay: { lines, notes, colors: c },
+          overlay: { lines, notes, endChips, colors: c },
           crosshair: {
             pts, cmpPts, colors: c, subText,
             fmtY: (p) => (priceMode ? money(p.c, cur) : pct(p.d / 100)),
