@@ -15,7 +15,7 @@ import shutil
 import sys
 import time
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -213,7 +213,9 @@ def _build_into(tickers: list[dict], out_dir: Path, sleep, live=None) -> dict:
         )
         if p["currency"] and p["currency"] != "KRW":
             currencies.add(p["currency"])
-        print(f"✓ {code} → {symbol} ({len(p['d'])}일)")
+        # 마지막 날짜를 로그에 남긴다: 국내 종목의 당일 종가가 아침 실행에 들어오는지 재 보기 위해 (ROADMAP_2 5단계 "국내 당일 종가")
+        last_day = (date(1970, 1, 1) + timedelta(days=int(p["d"][-1]))).isoformat()
+        print(f"✓ {code} → {symbol} ({len(p['d'])}일, 마지막 {last_day})")
 
     fx_files: dict[str, str] = {}
     for currency in sorted(currencies):
