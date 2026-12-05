@@ -53,17 +53,23 @@ jobs:
           export SITE_URL="https://$owner.github.io/$repo/"
           python scripts/build_data.py
 
-      - name: 매수 기준 진입 알림 (텔레그램)
-        # 이전 배포의 index.json과 비교해 기준1~3·저점매수 구간 아래로 '새로' 내려온 종목만 알린다.
-        # TELEGRAM_BOT_TOKEN·TELEGRAM_CHAT_ID 시크릿이 없으면 보내지 않고 로그에만 남긴다. (README 참고)
-        continue-on-error: true
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: 이전 배포의 index.json 보관 (알림 비교용)
+        # 알림은 배포가 끝난 뒤 alerts job 에서 보낸다. 그때는 라이브 index.json 이 이미 새것이라 지금 것을 받아 둔다.
+        # 없으면(첫 배포 등) 알림 쪽에서 비교를 건너뛴다.
         run: |
           owner="${GITHUB_REPOSITORY%/*}"; repo="${GITHUB_REPOSITORY#*/}"
-          site="https://$owner.github.io/$repo/"
-          node scripts/alerts.js --prev "${site}data/index.json" --site "$site"
+          mkdir -p prev
+          curl -fsSL -H 'cache-control: no-cache' "https://$owner.github.io/$repo/data/index.json" -o prev/index.json \
+            || echo "이전 index.json 을 받지 못했어요 — 알림은 건너뜁니다"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: alert-input
+          path: |
+            site/data
+            prev
+          retention-days: 1
+          if-no-files-found: error
 
       - name: 예약 실행 유지
         # 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 멈춘다.
@@ -92,3 +98,31 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  alerts:
+    # 배포가 끝난 뒤에만 보낸다. 전에는 배포 앞에서 보내서, 배포가 실패하면 다음 실행이 같은 알림을 되풀이했다.
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: alert-input
+
+      - name: 매수 기준 진입 알림 (텔레그램)
+        # 보관해 둔 이전 index.json 과 새 데이터를 비교해 기준1~3·저점매수 구간 아래로 '새로' 내려온 종목만 알린다.
+        # TELEGRAM_BOT_TOKEN·TELEGRAM_CHAT_ID 시크릿이 없으면 보내지 않고 로그에만 남긴다. (README 참고)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          owner="${GITHUB_REPOSITORY%/*}"; repo="${GITHUB_REPOSITORY#*/}"
+          node scripts/alerts.js --prev prev/index.json --site "https://$owner.github.io/$repo/"
