@@ -127,6 +127,15 @@
     state.statusKind = text ? kind : '';
   }
 
+  // 실패했을 때: 이전 종목의 결과를 숨기고 제목에 오류 상태를 보여 준다
+  function showFailure(title) {
+    $('result').hidden = true;
+    $('name').textContent = title;
+    $('finding').replaceChildren();
+    $('symbol-meta').textContent = '';
+    document.title = `${title} · MDD 분석기`;
+  }
+
   /* ---------- 데이터 불러오기 ---------- */
 
   async function getJSON(url) {
@@ -213,14 +222,14 @@
 
   async function load(query) {
     const q = String(query || '').trim();
-    if (!q) return;
+    if (!q) return false;
     const my = ++state.req;
     setStatus(`${q.toUpperCase()} 불러오는 중…`);
     document.body.classList.add('loading');
     try {
       const raw = await getPrices(q);
       const fx = await getFx(raw.currency);
-      if (my !== state.req) return;
+      if (my !== state.req) return false;
 
       state.raw = raw;
       state.code = raw.code;
@@ -233,9 +242,14 @@
       updateUrl();
       setStatus('');
       render();
+      return true;
     } catch (err) {
-      if (my !== state.req) return;
+      if (my !== state.req) return false;
+      state.raw = null;
+      state.viewsKey = '';
+      showFailure('불러오지 못했어요');
       setStatus(err.message, 'error');
+      return false;
     } finally {
       if (my === state.req) document.body.classList.remove('loading');
     }
@@ -245,9 +259,14 @@
   function rememberApiTicker(raw) {
     const key = norm(raw.code);
     if (!findEntry(raw.code)) state.extra.push({ code: raw.code, name: raw.name });
-    let peak = 0;
-    for (const v of raw.close) if (v > peak) peak = v;
-    state.ddByCode[key] = raw.close[raw.close.length - 1] / peak - 1;
+    const valid = raw.close.filter((v) => v != null && Number.isFinite(v) && v > 0);
+    if (valid.length) {
+      let peak = 0;
+      for (const v of valid) if (v > peak) peak = v;
+      state.ddByCode[key] = valid[valid.length - 1] / peak - 1;
+    } else {
+      delete state.ddByCode[key];
+    }
     renderWatchlist();
   }
 
@@ -325,6 +344,7 @@
     try {
       views = getViews();
     } catch (err) {
+      showFailure(`${state.raw.label || state.raw.name} · 확인 필요`);
       setStatus(err.message, 'compute');
       return;
     }
@@ -571,10 +591,16 @@
     $('chart-sub').textContent = `${fmtDay(s.first_day)} ~ ${fmtDay(s.last_day)} · 일별 종가`;
 
     const box = $('chart-box');
+    const canvas = $('chart');
+    let notice = box.querySelector('.chart-missing');
     if (typeof Chart === 'undefined') {
-      box.replaceChildren(el('p', { class: 'meta', text: '차트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' }));
+      if (chart) { chart.destroy(); chart = null; }
+      canvas.hidden = true;
+      if (!notice) box.append(el('p', { class: 'meta chart-missing', text: '차트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' }));
       return;
     }
+    if (notice) notice.remove();
+    canvas.hidden = false;
     const sr = view.series;
     const n = sr.days.length;
     const pts = new Array(n);
@@ -862,7 +888,9 @@
       $('start').value = '';
     } else {
       const d = new Date();
+      const month = d.getMonth();
       d.setFullYear(d.getFullYear() - years);
+      if (d.getMonth() !== month) d.setDate(0); // 2월 29일 → 2월 28일
       $('start').value = localISO(d);
     }
     $('end').value = '';
@@ -872,8 +900,13 @@
   function updateDataInfo() {
     if (MODE === 'static') {
       const updated = new Date(state.catalog.generated_at);
-      const when = updated.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
-      $('data-info').textContent = `${state.catalog.tickers.length}개 종목 · ${when} 갱신`;
+      const count = `${state.catalog.tickers.length}개 종목`;
+      if (Number.isNaN(updated.getTime())) {
+        $('data-info').textContent = count;
+      } else {
+        const when = updated.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+        $('data-info').textContent = `${count} · ${when} 갱신`;
+      }
     } else {
       $('data-info').textContent = '로컬 서버 · 아무 종목이나 검색';
     }
@@ -889,17 +922,18 @@
       openSheet(false);
       load(a.dataset.code);
     });
-    $('search').addEventListener('submit', (e) => {
+    $('search').addEventListener('submit', async (e) => {
       e.preventDefault();
       const q = $('q').value.trim();
       if (!q) return;
       // 목록에서 하나만 남았으면 그 종목을 연다
       const visible = [...$('watchlist').querySelectorAll('.watch:not([hidden])')];
       const target = findEntry(q) ? q : (MODE === 'static' && visible.length === 1 ? visible[0].dataset.code : q);
-      $('q').value = '';
-      filterWatchlist();
       openSheet(false);
-      load(target);
+      if (await load(target)) {
+        $('q').value = '';
+        filterWatchlist();
+      }
     });
     $('q').addEventListener('input', filterWatchlist);
     $('menu-toggle').addEventListener('click', () => openSheet(true));
