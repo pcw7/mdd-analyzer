@@ -1,32 +1,37 @@
 /*
  * MDD 분석기 — achromatic ledger (tasteskill app style)
- * 크롬에는 색이 없다. 색은 데이터에만: 차트 chart-1(파랑)·chart-2(주황), 손익 positive(빨강)·negative(파랑, 한국식).
- * 카드는 1px 테두리, 그림자 없음. 라이트/다크는 :root + prefers-color-scheme + [data-theme] 에 같은 토큰으로 선언.
+ * 크롬에는 색이 거의 없다. 색은 데이터에만: 차트 chart-1(청록 강조)·chart-2(주황), 손익 positive(빨강)·negative(파랑, 한국식).
+ * 카드는 1px 테두리, 그림자 없음. 기본은 다크(:root), 라이트는 [data-theme="light"] 와 [data-theme="system"]+prefers-color-scheme:light 에 같은 토큰으로 선언.
  */
 
-:root, :root[data-theme="light"] {
-  color-scheme: light;
-  --ground: #f8f8f8;        /* 페이지 바탕 */
-  --surface: #ffffff;       /* 카드 */
-  --raised: #efefef;        /* 세그먼트 바탕·막대 트랙 */
-  --active: #e8e8ea;        /* 사이드바 활성·현재 행 */
-  --border: #e6e6e6;
-  --rule: #eeeeee;          /* 행 구분선 */
-  --control: #d2d2d2;       /* 입력 테두리 */
-  --text: #0a0a0a;
-  --muted: #5c5c5c;
-  --faint: #6b6b6b;         /* 가장 연한 글자(4.5:1 이상) */
-  --accent: #141414;        /* 기본 버튼·활성 표시(근검정) */
-  --chart-1: #1d5fbf;       /* 차트 데이터 전용 */
-  --chart-1-fill: rgba(29, 95, 191, 0.10);
-  --chart-2: #c96400;       /* 비교 종목 전용 */
-  --positive: #c8281e;      /* 이익·상승(한국식 빨강) */
-  --negative: #1a5cc2;      /* 손실·하락(한국식 파랑) */
-  --warning: #8f5200;       /* 오류·오프라인 안내 */
-  --warning-bg: #fff3df;
-  --pill-bg: #efefef;
-  --pill-ink: #3d3d3d;
-  --grid: #e8e8e8;
+/* 기본은 다크. 라이트는 [data-theme="light"], 시스템은 [data-theme="system"] 일 때만 OS 를 따른다. */
+:root {
+  color-scheme: dark;
+  --ground: #0e0f12;        /* 페이지 바탕 */
+  --surface: #15171c;       /* 카드 */
+  --raised: #1d2026;        /* 세그먼트 바탕·막대 트랙 */
+  --active: #242830;        /* 사이드바 호버·눌림 */
+  --border: #272b33;
+  --rule: #1e2228;          /* 행 구분선 */
+  --control: #4b515c;       /* 입력 테두리 */
+  --text: #f0f1f3;
+  --muted: #a3a8b3;
+  --faint: #8a8f99;         /* 가장 연한 글자(4.5:1 이상) */
+  --ink: #f0f1f3;           /* 기본 버튼·활성 알약 바탕(중립) */
+  --accent-color: #2dd4bf;  /* 강조색 청록: 차트 주 선·활성 표시에만 아주 적게 */
+  --chart-1: #2dd4bf;       /* 차트 데이터 전용 */
+  --chart-1-fill: rgba(45, 212, 191, 0.18);
+  --chart-fill-top: rgba(45, 212, 191, 0.18);   /* 면 그라데이션(위→아래), 라이트는 같은 값 = 평면 */
+  --chart-fill-bottom: rgba(45, 212, 191, 0);
+  --chart-glow: rgba(45, 212, 191, 0.35);       /* 선 글로우(다크 전용) */
+  --chart-2: #f0a050;       /* 비교 종목 전용 */
+  --positive: #ff6f64;      /* 이익·상승(한국식 빨강) */
+  --negative: #6ea3ff;      /* 손실·하락(한국식 파랑) */
+  --warning: #f2b45a;       /* 오류·오프라인 안내 */
+  --warning-bg: #2d2414;
+  --pill-bg: #1d2026;
+  --pill-ink: #d6d8dd;
+  --grid: #22262d;
 
   /* 간격: 4px 격자 */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
@@ -51,33 +56,37 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-  color-scheme: dark;
-    --ground: #171719; --surface: #131217; --raised: #202025; --active: #28282e;
-    --border: #2b2b32; --rule: #212127; --control: #70707a;
-    --text: #f2f2f3; --muted: #b3b3bb; --faint: #9a9aa5;
-    --accent: #f2f2f3;
-    --chart-1: #5b93e6; --chart-1-fill: rgba(91, 147, 230, 0.16);
-    --chart-2: #f0a050;
-    --positive: #ff6f64; --negative: #6ea3ff;
-    --warning: #f2b45a; --warning-bg: #2d2414;
-    --pill-bg: #202025; --pill-ink: #d6d6da;
-    --grid: #2f2f37;
-  }
+:root[data-theme="light"] { /* 시스템 라이트와 같은 값 — 아래 @media 와 동기 유지 */
+  color-scheme: light;
+  --ground: #f8f8f8; --surface: #ffffff; --raised: #efefef; --active: #e8e8ea;
+  --border: #e6e6e6; --rule: #eeeeee; --control: #d2d2d2;
+  --text: #0a0a0a; --muted: #5c5c5c; --faint: #6b6b6b;
+  --ink: #141414; --accent-color: #0f9d8a;
+  --chart-1: #0f9d8a; --chart-1-fill: rgba(15, 157, 138, 0.10);
+  --chart-fill-top: rgba(15, 157, 138, 0.10); --chart-fill-bottom: rgba(15, 157, 138, 0.10);
+  --chart-glow: rgba(0, 0, 0, 0);
+  --chart-2: #c96400;
+  --positive: #c8281e; --negative: #1a5cc2;
+  --warning: #8f5200; --warning-bg: #fff3df;
+  --pill-bg: #efefef; --pill-ink: #3d3d3d;
+  --grid: #e8e8e8;
 }
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --ground: #171719; --surface: #131217; --raised: #202025; --active: #28282e;
-  --border: #2b2b32; --rule: #212127; --control: #70707a;
-  --text: #f2f2f3; --muted: #b3b3bb; --faint: #9a9aa5;
-  --accent: #f2f2f3;
-  --chart-1: #5b93e6; --chart-1-fill: rgba(91, 147, 230, 0.16);
-  --chart-2: #f0a050;
-  --positive: #ff6f64; --negative: #6ea3ff;
-  --warning: #f2b45a; --warning-bg: #2d2414;
-  --pill-bg: #202025; --pill-ink: #d6d6da;
-  --grid: #2f2f37;
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    color-scheme: light;
+    --ground: #f8f8f8; --surface: #ffffff; --raised: #efefef; --active: #e8e8ea;
+    --border: #e6e6e6; --rule: #eeeeee; --control: #d2d2d2;
+    --text: #0a0a0a; --muted: #5c5c5c; --faint: #6b6b6b;
+    --ink: #141414; --accent-color: #0f9d8a;
+    --chart-1: #0f9d8a; --chart-1-fill: rgba(15, 157, 138, 0.10);
+    --chart-fill-top: rgba(15, 157, 138, 0.10); --chart-fill-bottom: rgba(15, 157, 138, 0.10);
+    --chart-glow: rgba(0, 0, 0, 0);
+    --chart-2: #c96400;
+    --positive: #c8281e; --negative: #1a5cc2;
+    --warning: #8f5200; --warning-bg: #fff3df;
+    --pill-bg: #efefef; --pill-ink: #3d3d3d;
+    --grid: #e8e8e8;
+  }
 }
 
 /* ---------- reset ---------- */
@@ -133,7 +142,7 @@ button, input { font: inherit; color: inherit; }
   transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 .watch:hover { background: var(--active); color: var(--text); }
-.watch[aria-current="page"] { background: var(--raised); color: var(--text); font-weight: 500; }
+.watch[aria-current="page"] { background: var(--raised); color: var(--text); font-weight: 500; box-shadow: inset 2px 0 0 var(--accent-color); }
 .watch .watch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch .watch-dd { flex: none; font-variant-numeric: tabular-nums; color: var(--faint); }
 .watch[aria-current="page"] .watch-dd { color: var(--text); }
@@ -174,7 +183,7 @@ button, input { font: inherit; color: inherit; }
 }
 .segmented button:hover { color: var(--text); }
 .segmented button:not([aria-pressed="true"]):not(:disabled):active { background: var(--active); }
-.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--surface); font-weight: 500; }
+.segmented button[aria-pressed="true"] { background: var(--ink); color: var(--surface); font-weight: 500; }
 .segmented button:disabled { cursor: not-allowed; opacity: 0.5; }
 .dates { display: flex; align-items: center; gap: 6px; color: var(--faint); }
 .dates input {
@@ -182,7 +191,7 @@ button, input { font: inherit; color: inherit; }
   border: 1px solid var(--control); border-radius: var(--radius-control); background: var(--surface);
 }
 .check { display: inline-flex; align-items: center; gap: 8px; color: var(--text); cursor: pointer; }
-.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent-color); }
 .check:has(input:disabled) { color: var(--faint); cursor: not-allowed; }
 
 .status { margin: -4px 0 16px; padding: 8px 12px; border-radius: var(--radius-control); background: var(--pill-bg); color: var(--pill-ink); }
@@ -211,7 +220,7 @@ body.vt #result { transition: none; }
 .kpi-value { margin-top: var(--space-2); font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: normal; white-space: nowrap; }
 .kpi-value.counting { font-variant-numeric: tabular-nums; } /* 보간 중에만 숫자 폭을 고정해 글자 폭 변화로 흔들리지 않게 */
 .kpi-value small { font-size: 14px; font-weight: 400; color: var(--muted); margin: 0 4px 0 1px; }
-.kpi.lead .kpi-value { font-size: 36px; line-height: 42px; font-weight: 700; }
+.kpi.lead .kpi-value { font-size: 56px; line-height: 62px; font-weight: 700; letter-spacing: -0.02em; }
 .kpi-sub { margin-top: var(--space-1); color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
 
 /* ---------- panels ---------- */
@@ -262,7 +271,7 @@ body.vt #result { transition: none; }
 .is-buy .level-name { color: var(--text); font-weight: 500; }
 .level-tag { font-weight: 400; color: var(--faint); }
 .track { position: relative; height: 4px; margin-top: 10px; border-radius: 0; background: var(--raised); overflow: hidden; }
-.track > span { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 0 999px 999px 0; background: var(--accent); }
+.track > span { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 0 999px 999px 0; background: var(--ink); }
 .level-sub { margin-top: 6px; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
 .level-sub .reached { color: var(--text); font-weight: 500; }
 .panel-foot { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--rule); color: var(--muted); line-height: 30px; }
@@ -316,7 +325,7 @@ body.vt #result { transition: none; }
   border-radius: 999px; font-size: var(--fs-small); font-weight: 500; white-space: nowrap; vertical-align: middle;
   background: var(--pill-bg); color: var(--pill-ink);
 }
-.pill.ink { background: var(--accent); color: var(--surface); }
+.pill.ink { background: var(--ink); color: var(--surface); }
 
 /* 회복률: 얇은 회색 막대 + 기준선 눈금 */
 .meter { position: relative; display: inline-block; width: 48px; height: 3px; margin-right: 8px; vertical-align: middle; border-radius: 0; background: var(--raised); }
@@ -325,7 +334,7 @@ body.vt #result { transition: none; }
 #dist.cmp .meter { display: none; }
 #dist.cmp th, #dist.cmp td { padding: 0 2px; }
 .meter > i { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--text); }
-tr.buy .meter > span { background: var(--accent); }
+tr.buy .meter > span { background: var(--ink); }
 
 .card-link {
   display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; padding: 0;
@@ -365,7 +374,7 @@ tr.buy .meter > span { background: var(--accent); }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; height: var(--control-height); padding: 0 12px;
-  border: 1px solid var(--accent); border-radius: var(--radius-control); background: var(--accent); color: var(--surface); font-weight: 500; cursor: pointer;
+  border: 1px solid var(--ink); border-radius: var(--radius-control); background: var(--ink); color: var(--surface); font-weight: 500; cursor: pointer;
 }
 
 /* ---------- tablet ---------- */
@@ -432,7 +441,7 @@ tr.buy .meter > span { background: var(--accent); }
 
   .kpi { padding: var(--space-4); }
   .kpi-value { font-size: 24px; line-height: 30px; }
-  .kpi.lead .kpi-value { font-size: 32px; line-height: 38px; }
+  .kpi.lead .kpi-value { font-size: 44px; line-height: 50px; }
 
   .panel { padding: 16px; }
   .chart-box { height: 220px; min-height: 0; }
@@ -539,7 +548,7 @@ tr.buy .meter > span { background: var(--accent); }
 @keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .sk-label { height: 12px; margin: 0 0 4px; }
 .sk-value { height: 28px; margin: 3px 0; }
-.kpi.lead .sk-value { height: 36px; margin: 3px 0; }
+.kpi.lead .sk-value { height: 56px; margin: 3px 0; }
 .sk-line { height: 12px; }
 .sk-row { pointer-events: none; }
 body.skel #result { opacity: 1; }
@@ -551,7 +560,7 @@ body.skel #result .panel { pointer-events: none; }
 body.skel .chart-box::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); background-color: var(--raised); background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent); background-size: 200% 100%; animation: sk-shimmer 1.2s linear infinite; }
 body.skel .level-price { width: 72px; height: 18px; margin: 3px 0; border-radius: var(--radius-control); background-color: var(--raised); background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent); background-size: 200% 100%; animation: sk-shimmer 1.2s linear infinite; }
 body.skel .level-sub { width: 60%; height: 28px; margin: 8px 0 2px; border-radius: var(--radius-control); background-color: var(--raised); }
-@media (max-width: 860px) { .sk-value { height: 24px; } .kpi.lead .sk-value { height: 32px; } }
+@media (max-width: 860px) { .sk-value { height: 24px; } .kpi.lead .sk-value { height: 44px; } }
 @media (prefers-reduced-motion: reduce) {
   .sk, body.skel .chart-box::after, body.skel .level-price { animation: none; background-image: none; }
 }

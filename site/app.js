@@ -1035,6 +1035,24 @@
     },
   };
 
+  // 주 선에만 은은한 글로우(다크 전용: 라이트는 글로우 색이 투명이라 건너뜀). 선을 그릴 때만 적용하고 복원한다
+  // 색은 options.plugins.glow.color 로 받는다(인스턴스를 유지하므로 options 갱신으로 테마 전환에 따라온다)
+  const glowPlugin = {
+    id: 'glow',
+    beforeDatasetDraw(chart, args, opts) {
+      if (!opts.color || args.index !== 0) return;
+      chart.ctx.save();
+      chart.ctx.shadowColor = opts.color; chart.ctx.shadowBlur = 12;
+    },
+    afterDatasetDraw(chart, args, opts) {
+      if (!opts.color || args.index !== 0) return;
+      chart.ctx.restore();
+    },
+  };
+  // 알파가 0 보다 큰 rgba 만 글로우로 친다(라이트는 투명)
+  function glowColor(color) {
+    return /rgba?\(.*?(?:,\s*0\.\d*[1-9]|,\s*1)\s*\)/.test(color || '') ? color : '';
+  }
   function hexToRgba(hex, alpha) {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex);
     if (!m) return hex;
@@ -1099,7 +1117,7 @@
     })) : null;
 
     const c = {
-      font: css('--font'), hue: css('--chart-1'), hueFill: css('--chart-1-fill'), chart2: css('--chart-2'), text: css('--text'),
+      font: css('--font'), hue: css('--chart-1'), hueFill: css('--chart-1-fill'), fillTop: css('--chart-fill-top'), fillBottom: css('--chart-fill-bottom'), glow: css('--chart-glow'), chart2: css('--chart-2'), text: css('--text'),
       muted: css('--muted'), faint: css('--faint'), grid: css('--grid'), control: css('--control'),
       surface: css('--surface'), border: css('--border'),
     };
@@ -1151,7 +1169,14 @@
           borderColor: c.hue,
           borderWidth: 2,
           borderJoinStyle: 'round',
-          backgroundColor: c.hueFill,
+          // 면: 위(0선)에서 아래로 옅어지는 세로 그라데이션. 라이트는 위·아래 값이 같아 평면이 된다
+          backgroundColor: (ctx) => {
+            const a = ctx.chart.chartArea;
+            if (!a) return c.hueFill;
+            const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+            g.addColorStop(0, c.fillTop); g.addColorStop(1, c.fillBottom);
+            return g;
+          },
           fill: priceMode ? false : 'origin',
           pointRadius: 0,
           pointHitRadius: 0,
@@ -1186,6 +1211,7 @@
             labels: { color: c.muted, boxWidth: 14, boxHeight: 2, padding: 16, font: { size: 12 }, usePointStyle: false },
           },
           decimation: { enabled: true, algorithm: 'min-max' },
+          glow: { color: glowColor(c.glow) },
           overlay: { lines, notes, colors: c },
           crosshair: {
             pts, cmpPts, colors: c,
@@ -1283,7 +1309,7 @@
           },
         },
       },
-      plugins: [overlayPlugin, crosshairPlugin],
+      plugins: [overlayPlugin, crosshairPlugin, glowPlugin],
     };
     // 인스턴스를 유지하고 data·options 만 바꿔 한 프레임도 비지 않게 갱신한다(없을 때만 새로 만든다)
     if (chart) {
@@ -1699,15 +1725,15 @@
   // ---------- 화면 테마: 시스템 | 라이트 | 다크 ----------
   const THEME_KEY = 'mdd.theme';
   function themePref() {
-    try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'system'; } catch { return 'system'; }
+    try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'system' ? t : 'dark'; } catch { return 'dark'; }
   }
   // 속성·버튼 표시·theme-color 를 맞추고, 바뀐 경우 차트가 토큰을 다시 읽도록 다시 그린다
   function applyTheme(pref, redraw) {
     const root = document.documentElement;
-    if (pref === 'system') delete root.dataset.theme; else root.dataset.theme = pref;
+    if (pref === 'dark') delete root.dataset.theme; else root.dataset.theme = pref; // 다크는 기본값(속성 없음)
     for (const b of document.querySelectorAll('#theme-toggle button')) b.setAttribute('aria-pressed', String(b.dataset.themePref === pref));
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', css('--ground') || '#f8f8f8');
+    if (meta) meta.setAttribute('content', css('--ground') || '#0e0f12');
     if (redraw) {
       if (!RM.matches) {
         root.classList.add('theme-switching');
