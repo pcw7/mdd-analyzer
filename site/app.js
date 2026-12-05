@@ -614,10 +614,8 @@
     if (s.current_dd > -0.0005) {
       f.append('지금이 조회 기간의 최고가예요. ', since, el('strong', { text: pct(s.deeper_than_now_pct) }), '는 지금보다 아래에 있었어요.');
     } else {
-      f.append(
-        `최고가 ${money(s.ath, cur)}(${fmtDay(s.ath_day)})보다 `, el('strong', { text: pct(-s.current_dd) }), ' 아래예요. ',
-        since, el('strong', { text: pct(s.deeper_than_now_pct) }), '는 지금보다 깊이 빠져 있었어요.',
-      );
+      // 2차 디자인 3단계-3: 최고가·차이는 등락 한 쌍(hero-pair)이 말하므로, 여기엔 "역사적으로 얼마나 흔한지" 한 문장만
+      f.append(since, el('strong', { text: pct(s.deeper_than_now_pct) }), '는 지금보다 깊이 빠져 있었어요.');
     }
     const note = state.view === 'krw' || !views.krw ? views.krwNote : null;
     if (note) f.append(el('br'), note);
