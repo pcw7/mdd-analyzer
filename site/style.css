@@ -208,17 +208,30 @@ button, input { font: inherit; color: inherit; }
 .filters .segmented button { height: calc(var(--control-height) - 4px); }
 .segmented {
   display: inline-flex; width: max-content; max-width: 100%;
-  padding: 2px; gap: 2px; border-radius: var(--radius); background: var(--raised);
+  padding: 2px; gap: 2px; border-radius: var(--radius); background: var(--raised); position: relative;
+}
+/* 미끄러지는 알약: 활성 버튼 뒤에서 위치·크기를 따라간다(app.js initSegThumbs) */
+.seg-thumb {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 0; pointer-events: none;
+  border-radius: var(--radius-control); background: var(--ink); opacity: 0;
+}
+.seg-thumb.on { opacity: 1; }
+.seg-thumb.snap { transition: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .seg-thumb.ready {
+    transition: transform var(--t-fast) var(--ease), width var(--t-fast) var(--ease),
+      height var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+  }
 }
 .segmented[hidden] { display: none; }
 .segmented button {
   height: 28px; padding: 0 12px; border: 0; border-radius: var(--radius-control);
-  background: transparent; color: var(--muted); cursor: pointer;
+  background: transparent; color: var(--muted); cursor: pointer; position: relative; z-index: 1;
   transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 .segmented button:hover { color: var(--text); }
 .segmented button:not([aria-pressed="true"]):not(:disabled):active { background: var(--active); }
-.segmented button[aria-pressed="true"] { background: var(--ink); color: var(--surface); font-weight: 500; }
+.segmented button[aria-pressed="true"] { background: transparent; color: var(--surface); font-weight: 500; }
 .segmented button:disabled { cursor: not-allowed; opacity: 0.5; }
 .dates { display: flex; align-items: center; gap: 6px; color: var(--faint); }
 .dates input {

@@ -1941,7 +1941,42 @@
     mq.addEventListener('change', () => { if (themePref() === 'system') applyTheme('system', true); });
   }
 
+  // 세그먼트 컨트롤의 활성 알약 — aria-pressed·크기·글꼴 로드를 감시해 위치를 맞춘다(모션은 CSS 가 RM 에 맞춰 처리)
+  function initSegThumbs() {
+    document.querySelectorAll('.segmented').forEach((seg) => {
+      const thumb = document.createElement('span');
+      thumb.className = 'seg-thumb';
+      thumb.setAttribute('aria-hidden', 'true');
+      seg.prepend(thumb);
+      let shown = false, lastSwitch = -1e9;
+      const place = (snap) => {
+        const b = seg.querySelector('button[aria-pressed="true"]');
+        if (!b || !b.offsetWidth || !b.offsetHeight) {
+          // 활성이 없거나 아직 안 보임(hidden) — 그 자리에서 페이드 아웃, 크기 0 이면 계산 보류
+          thumb.classList.remove('on');
+          shown = false;
+          return;
+        }
+        const jump = snap || !shown;
+        if (jump) thumb.classList.add('snap');
+        thumb.style.width = b.offsetWidth + 'px';
+        thumb.style.height = b.offsetHeight + 'px';
+        thumb.style.transform = `translate(${b.offsetLeft}px, ${b.offsetTop}px)`;
+        if (jump) { void thumb.offsetWidth; thumb.classList.remove('snap'); }
+        thumb.classList.add('on');
+        shown = true;
+      };
+      place(true);
+      requestAnimationFrame(() => requestAnimationFrame(() => thumb.classList.add('ready')));
+      new MutationObserver(() => { lastSwitch = performance.now(); place(false); }).observe(seg, { attributes: true, attributeFilter: ['aria-pressed', 'hidden'], subtree: true });
+      // 활성 전환 직후의 폭 변화(글자 굵기)는 미끄러지는 중이므로 즉시 이동하지 않는다
+      new ResizeObserver(() => place(performance.now() - lastSwitch > 250)).observe(seg);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => place(true));
+    });
+  }
+
   async function init() {
+    initSegThumbs();
     initLinks();
     initTheme();
     $('watchlist').addEventListener('click', (e) => {
