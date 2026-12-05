@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -65,6 +67,80 @@ def test_png_is_1200x630(tmp_path):
     share_cards.write_share_pages(index, tmp_path, "https://x.github.io/mdd/")
     with pil.open(tmp_path / "s" / "QQQ" / "card.png") as img:
         assert img.size == (1200, 630)
+
+
+# ---------- 3차 5단계-2: 분포·저점매수·결론 포트와 카드 레이아웃 ----------
+CLOSE = [100, 110, 99, 93, 88, 95, 120, 102, 84, 78, 90, 125, 118, 100, 81, 70, 77, 130, 126]
+
+
+def test_distribution_and_buy_line_match_mdd_js():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node 없음")
+    js = (
+        "const M=require(process.argv[1]);const close=JSON.parse(process.argv[2]);"
+        "let run=0;const dd=close.map(c=>{run=Math.max(run,c);return c/run-1});"
+        "const rows=M.distribution(dd);const b8=M.buyLine(rows,0.8),b9=M.buyLine(rows,0.9);"
+        "const lv=[{name:'기준1',level:-0.15},{name:'기준2',level:-0.2},{name:'기준3',level:-0.35},{name:'저점매수',level:b9.level/100}];"
+        "const plans=[0,-0.137,-0.22,-0.5].map(d=>{const p=M.todayPlan(d,lv,null);return {reached:p.reached.map(l=>l.name),next:p.next&&p.next.name,gap:p.gap}});"
+        "console.log(JSON.stringify({rows:rows.map(r=>[r.level,r.cum_pct]),b8:b8.level,b9:b9.level,plans}))"
+    )
+    out = subprocess.run([node, "-e", js, str(ROOT / "site" / "mdd.js"), json.dumps(CLOSE)], capture_output=True, encoding="utf-8", check=True).stdout
+    ref = json.loads(out)
+    dd = share_cards.drawdowns(CLOSE)
+    rows = share_cards.distribution(dd)
+    assert [[r["level"], r["cum_pct"]] for r in rows] == [[lv, pytest.approx(c)] for lv, c in ref["rows"]]
+    assert share_cards.buy_line(rows, 0.8)["level"] == ref["b8"]
+    assert share_cards.buy_line(rows, 0.9)["level"] == ref["b9"]
+    levels = share_cards.levels_for("EQUITY", dd, None)
+    assert [l["name"] for l in levels] == ["기준1", "기준2", "기준3", "저점매수"]
+    assert levels[3]["level"] == ref["b9"] / 100
+    for d_, want in zip([0, -0.137, -0.22, -0.5], ref["plans"]):
+        p = share_cards.today_plan(d_, levels)
+        assert [l["name"] for l in p["reached"]] == want["reached"]
+        assert (p["next"] or {}).get("name") == want["next"]
+        assert p["gap"] == (pytest.approx(want["gap"]) if want["gap"] is not None else None)
+
+
+def test_levels_for_base_and_custom():
+    dd = share_cards.drawdowns(CLOSE)
+    etf = share_cards.levels_for("ETF", dd, None)[3]["level"]
+    stock = share_cards.levels_for("EQUITY", dd, None)[3]["level"]
+    assert etf >= stock  # 80% 회복률은 90% 보다 얕은 구간에서 끊긴다
+    custom = share_cards.levels_for("ETF", dd, [10, 20, 30])
+    assert [l["level"] for l in custom[:3]] == [-0.1, -0.2, -0.3]
+    assert [l["level"] for l in share_cards.levels_for("ETF", dd, [10, 20])[:3]] == [-0.15, -0.2, -0.35]  # 셋이 아니면 기본값
+
+
+def test_verdict_templates():
+    lv = [{"name": "기준1", "level": -0.15}, {"name": "기준2", "level": -0.2}, {"name": "기준3", "level": -0.35}, {"name": "저점매수", "level": -0.4}]
+    assert share_cards.verdict(0.0, lv) == "지금이 최고가예요 · 기준1까지 15.0% 더"
+    assert share_cards.verdict(-0.137, lv) == "아직 매수 구간이 아니에요 · 기준1까지 1.5% 더"
+    assert share_cards.verdict(-0.22, lv) == "기준1·2 도달 · 기준3까지 16.7% 더"
+    assert share_cards.verdict(-0.5, lv) == "기준1·2·3·저점매수 도달"
+    assert all(len(share_cards.verdict(d, lv)) <= 30 for d in (0.0, -0.137, -0.22, -0.5))
+    assert share_cards.verdict(-0.1, lv[:3]) == "아직 매수 구간이 아니에요 · 기준1까지 5.6% 더"
+
+
+def test_card_boxes_survive_2_to_1_crop_and_size(tmp_path):
+    pytest.importorskip("PIL.Image")
+    s = share_cards.summarize(
+        {"code": "QQQ", "label": None, "name": "Invesco QQQ Trust", "type": "ETF", "currency": "USD", "last_close": 126.0, "dd": 126 / 130 - 1},
+        {"d": [20700 + i for i in range(len(CLOSE))], "close": [float(c) for c in CLOSE]},
+    )
+    assert s["verdict"].startswith("아직 매수 구간이 아니에요")
+    boxes = share_cards.draw_card(s, tmp_path / "card.png")
+    # 카카오·X 의 2:1 크롭은 위아래 15px 를 자르고, 5% 가장자리는 둥근 모서리에 가려질 수 있다
+    for key in ("number", "name", "verdict", "ruler", "stats", "brand", "date"):
+        x0, y0, x1, y1 = boxes[key]
+        assert 15 <= y0 and y1 <= 615, (key, boxes[key])
+        assert 50 <= x0 and x1 <= 1150, (key, boxes[key])
+    assert boxes["number"][3] - boxes["number"][1] >= 100  # 큰 숫자는 폰 썸네일(1/3 축소)에서도 읽히게 100px 이상
+    assert (tmp_path / "card.png").stat().st_size < 5 * 1024 * 1024
+    # 아주 긴 이름과 결론도 줄이거나 잘라서 한 줄에
+    s["label"], s["code"] = "아주 긴 종목 이름 " * 6, "LONGCODE"
+    boxes = share_cards.draw_card(s, tmp_path / "card2.png")
+    assert boxes["name"][2] <= 1150
 
 
 def test_one_bad_ticker_does_not_stop_others(tmp_path):

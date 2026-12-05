@@ -22,6 +22,8 @@ except ImportError:  # Pillow 가 없으면 PNG 만 건너뛴다
 CARD_W, CARD_H = 1200, 630
 # 사이트의 다크 토큰과 맞춘다: ground #171719, text #f2f2f3, muted #b3b3bb, 큰 숫자는 차트 파랑 chart-1 #5b93e6
 BG, FG, MUTED, DOWN = (14, 15, 18), (240, 241, 243), (163, 168, 179), (45, 212, 191)  # 사이트 다크 팔레트(ground·text·muted·accent-color)
+FAINT, TRACK = (110, 115, 128), (38, 41, 48)  # 마크의 최고가 선(faint), 자의 바탕 트랙
+MARGIN = 60  # 가장자리 5% 안전 영역(1200 의 5%). 카카오·X 는 가장자리를 자르거나 모서리를 둥글게 만든다
 FONT_CANDIDATES = [
     "C:/Windows/Fonts/malgunbd.ttf",
     "C:/Windows/Fonts/malgun.ttf",
@@ -51,33 +53,99 @@ def fmt_money(value: float, currency: str | None) -> str:
     return f"{symbol}{text}" if symbol else (f"{text} {currency}" if currency else text)
 
 
-def fmt_pct(ratio: float) -> str:
-    """−12.3% 처럼 진짜 마이너스 기호(−)로 쓴다. 0 이하만 부호를 붙인다."""
-    v = round(ratio * 100, 1)
-    return f"−{abs(v):.1f}%" if v < 0 else f"{v:.1f}%"
+def fmt_pct(ratio: float, digits: int = 1) -> str:
+    """−12.3% 처럼 진짜 마이너스 기호(−)로 쓴다. 0 이하만 부호를 붙인다. digits=0 이면 −15% (자 눈금)."""
+    v = round(ratio * 100, digits)
+    return f"−{abs(v):.{digits}f}%" if v < 0 else f"{v:.{digits}f}%"
 
 
 def epoch_day_to_str(day: int) -> str:
     return (date(1970, 1, 1) + timedelta(days=int(day))).isoformat()
 
 
+# ---------- mdd.js 의 분포·저점매수·오늘의 계획을 파이썬으로 (같은 정의 — tests/test_share.py 가 node 로 대조한다) ----------
+LEVELS = [0] + [-x for x in range(5, 101, 5)]  # 분포표 구간 0%, −5%, … −100%
+EPS = 1e-9
+LOW_BASE_TYPES = {"ETF", "INDEX", "MUTUALFUND"}  # 회복률 80% (개별 종목은 90%) — alerts.js·app.js 와 같다
+DEFAULT_LEVELS = [-15, -20, -35]
+
+
+def drawdowns(close: list) -> list:
+    run, out = 0.0, []
+    for c in close:
+        run = max(run, c)
+        out.append(c / run - 1)
+    return out
+
+
+def distribution(dd: list) -> list:
+    n = len(dd)
+    rows = []
+    for level in LEVELS:
+        floor = level / 100 - EPS
+        days = sum(1 for v in dd if v >= floor)
+        rows.append({"level": level, "days": days, "cum_pct": days / n})
+    return rows
+
+
+def buy_line(rows: list, base: float):
+    return next((r for r in rows if r["cum_pct"] >= base - 1e-12), None)
+
+
+def levels_for(ticker_type, dd: list, custom) -> list:
+    """기준1~3(tickers.json 의 levels 또는 기본값) + 저점매수 구간. level 은 음수 비율."""
+    base = 0.8 if ticker_type in LOW_BASE_TYPES else 0.9
+    buy = buy_line(distribution(dd), base)
+    ok = isinstance(custom, list) and len(custom) == 3 and all(isinstance(v, (int, float)) and v == v for v in custom)
+    levels = [{"name": f"기준{i + 1}", "level": -abs(v) / 100} for i, v in enumerate(custom if ok else DEFAULT_LEVELS)]
+    if buy:
+        levels.append({"name": "저점매수", "level": buy["level"] / 100})
+    return levels
+
+
+def today_plan(dd: float, levels: list) -> dict:
+    ls = sorted((l for l in levels if l["level"] is not None and l["level"] < -EPS), key=lambda l: -l["level"])
+    reached = [l for l in ls if dd <= l["level"] + EPS]
+    nxt = next((l for l in ls if dd > l["level"] + EPS), None)
+    return {"reached": reached, "next": nxt, "gap": (1 + nxt["level"]) / (1 + dd) - 1 if nxt else None}
+
+
+def fill_names(fills: list) -> str:
+    nums = [f["name"][2:] for f in fills if f["name"].startswith("기준")]
+    out = [f"기준{'·'.join(nums)}"] if nums else []
+    if any(f["name"] == "저점매수" for f in fills):
+        out.append("저점매수")
+    return "·".join(out) or "–"
+
+
+def verdict(dd: float, levels: list) -> str:
+    """사이트 히어로의 결론과 같은 상태 넷(최고가·아직 아님·도달·저점매수 구간)을 30자 안에. 투자금 계획은 사용자 기기 값이라 뺀다."""
+    p = today_plan(dd, levels)
+    more = f" · {p['next']['name']}까지 {fmt_pct(-p['gap'])} 더" if p["next"] else ""
+    if not p["reached"]:
+        return ("지금이 최고가예요" if dd >= -EPS else "아직 매수 구간이 아니에요") + more
+    return f"{fill_names(p['reached'])} 도달{more}"
+
+
 def summarize(entry: dict, payload: dict) -> dict:
     close = payload["close"]
     peak = max(close)
-    run, worst = 0.0, 0.0
-    for c in close:
-        run = max(run, c)
-        worst = min(worst, c / run - 1)
+    dd_series = drawdowns(close)
     cur = entry.get("last_close", close[-1])
+    dd = entry.get("dd", cur / peak - 1)
+    levels = levels_for(entry.get("type"), dd_series, entry.get("levels"))
     return {
         "code": entry["code"],
         "label": entry.get("label") or entry["code"],
+        "name": entry.get("name") or "",
         "currency": entry.get("currency") or payload.get("currency"),
         "peak": peak,
         "current": cur,
-        "dd": entry.get("dd", cur / peak - 1),
-        "mdd": worst,
+        "dd": dd,
+        "mdd": min(dd_series),
         "asof": epoch_day_to_str(payload["d"][-1]),
+        "levels": levels,
+        "verdict": verdict(dd, levels),
     }
 
 
@@ -148,9 +216,7 @@ def _is_latin(ch: str) -> bool:
     return " " <= ch <= "~" or ch in "−·"
 
 
-def draw_text(d, x: int, y: int, text: str, size: int, fill, weight: int = 700) -> int:
-    """한 줄을 글자마다 글꼴을 골라(라틴·숫자는 Geist, 나머지는 Noto Sans KR) 그린다. y 는 기준선(baseline). 그린 끝의 x 를 돌려준다."""
-    latin, kr = _font(size, weight)
+def _runs(text: str) -> list:
     runs: list[list] = []
     for ch in text:
         lat = _is_latin(ch)
@@ -158,28 +224,119 @@ def draw_text(d, x: int, y: int, text: str, size: int, fill, weight: int = 700) 
             runs[-1][1] += ch
         else:
             runs.append([lat, ch])
-    for lat, run in runs:
+    return runs
+
+
+def text_width(text: str, size: int, weight: int = 700) -> int:
+    latin, kr = _font(size, weight)
+    return int(round(sum((latin if lat else kr).getlength(run) for lat, run in _runs(text))))
+
+
+def fit_text(text: str, size: int, max_w: int, min_size: int, weight: int = 700) -> tuple:
+    """max_w 에 들어갈 때까지 글자 크기를 2씩 줄이고(min_size 까지), 그래도 넘치면 … 으로 자른다. (크기, 글)"""
+    while size > min_size and text_width(text, size, weight) > max_w:
+        size -= 2
+    while len(text) > 1 and text_width(text, size, weight) > max_w:
+        text = text[:-2].rstrip() + "…"
+    return size, text
+
+
+def draw_text(d, x: int, y: int, text: str, size: int, fill, weight: int = 700) -> tuple:
+    """한 줄을 글자마다 글꼴을 골라(라틴·숫자는 Geist, 나머지는 Noto Sans KR) 그린다. y 는 기준선(baseline).
+    그린 글의 상자 (x0, y0, x1, y1) 를 돌려준다 — [2] 가 다음 글의 x."""
+    latin, kr = _font(size, weight)
+    x0, top, bottom = x, y, y
+    for lat, run in _runs(text):
         f = latin if lat else kr
         d.text((x, y), run, font=f, fill=fill, anchor="ls")
+        b = d.textbbox((x, y), run, font=f, anchor="ls")
+        top, bottom = min(top, b[1]), max(bottom, b[3])
         x += int(round(f.getlength(run)))
-    return x
+    return (x0, top, x, bottom)
 
 
-def draw_card(s: dict, path: Path) -> None:
+def draw_mark(d, x: int, y: int, size: int) -> tuple:
+    """사이드바·파비콘과 같은 마크: 최고가 선 + V 낙폭 + "지금" 점 (viewBox 24 를 size 로)."""
+    k = size / 24
+    pt = lambda px, py: (x + px * k, y + py * k)  # noqa: E731
+    d.line([pt(3, 5), pt(21, 5)], fill=FAINT, width=max(2, round(1.5 * k)))
+    d.line([pt(3, 5), pt(6, 5), pt(12, 18), pt(19, 5), pt(21, 5)], fill=FG, width=max(2, round(2 * k)), joint="curve")
+    r = 1.6 * k
+    cx, cy = pt(12, 18)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=DOWN)
+    return (x, y, x + size, y + size)
+
+
+def draw_ruler(d, s: dict, x0: int, x1: int, y: int) -> tuple:
+    """낙폭 자 미니: 0% → 바닥(최대 낙폭·지금·기준 중 가장 깊은 값) 트랙, 지금까지 청록 채움, 기준1~3·저점매수 눈금과 이름·값."""
+    floor = min(-0.05, s["mdd"], s["dd"], *(l["level"] for l in s["levels"]))
+    at = lambda v: x0 + (x1 - x0) * min(1.0, max(0.0, v / floor))  # noqa: E731
+    h = 10
+    d.rounded_rectangle([x0, y, x1, y + h], radius=h // 2, fill=TRACK)
+    nx = at(s["dd"])
+    if nx - x0 >= h:
+        d.rounded_rectangle([x0, y, nx, y + h], radius=h // 2, fill=DOWN)
+    # 눈금 + 이름·값 라벨(겹치면 오른쪽으로 밀고, 끝을 넘으면 왼쪽으로 되민다)
+    labels = []
+    for l in s["levels"]:
+        tx = at(l["level"])
+        d.line([(tx, y - 6), (tx, y + h + 6)], fill=FG, width=2)
+        text = f"{l['name']} {fmt_pct(l['level'], 0)}"
+        w = text_width(text, 22, 500)
+        labels.append([max(x0, min(x1 - w, tx - w / 2)), w, text])
+    labels.sort(key=lambda a: a[0])
+    for i in range(1, len(labels)):
+        labels[i][0] = max(labels[i][0], labels[i - 1][0] + labels[i - 1][1] + 14)
+    for i in range(len(labels) - 1, 0, -1):
+        if labels[i][0] + labels[i][1] > x1:
+            labels[i][0] = x1 - labels[i][1]
+        labels[i - 1][0] = min(labels[i - 1][0], labels[i][0] - labels[i - 1][1] - 14)
+    for lx, w, text in labels:
+        draw_text(d, int(round(lx)), y + h + 34, text, 22, MUTED, 500)
+    # "지금" 점: 트랙 위 라벨 + 바탕색 테두리의 청록 점
+    r = 10
+    d.ellipse([nx - r - 3, y + h / 2 - r - 3, nx + r + 3, y + h / 2 + r + 3], fill=BG)
+    d.ellipse([nx - r, y + h / 2 - r, nx + r, y + h / 2 + r], fill=DOWN)
+    w = text_width("지금", 22, 700)
+    draw_text(d, int(round(max(x0, min(x1 - w, nx - w / 2)))), y - 16, "지금", 22, DOWN, 700)
+    return (x0, y - 40, x1, y + h + 40)
+
+
+def draw_card(s: dict, path: Path) -> dict:
+    """1200×630 공유 카드. 돌려주는 상자들로 테스트가 2:1 크롭(y 15~615)·안전 영역을 확인한다."""
     img = Image.new("RGB", (CARD_W, CARD_H), BG)
     d = ImageDraw.Draw(img)
-    draw_text(d, 60, 72, "MDD 분석기", 34, MUTED, 500)
-    draw_text(d, 60, 158, "고점 대비", 40, MUTED, 500)
-    draw_text(d, 60, 350, fmt_pct(s["dd"]), 190, DOWN)
-    draw_text(d, 60, 458, who(s, " "), 52, FG)
+    L, R = MARGIN, CARD_W - MARGIN
+    boxes = {}
+    # 1줄: 마크 + 서비스 이름, 오른쪽에 날짜
+    boxes["mark"] = draw_mark(d, L, 40, 34)
+    boxes["brand"] = draw_text(d, L + 46, 70, "MDD 분석기", 30, MUTED, 500)
+    date = f"{s['asof']} 기준"
+    boxes["date"] = draw_text(d, R - text_width(date, 26, 500), 70, date, 26, MUTED, 500)
+    # 2줄: 종목명 · 코드 (라벨 없으면 영문 이름)
+    title = s["label"] if s["label"] != s["code"] else (s["name"] or s["code"])
+    if title != s["code"]:
+        title = f"{title} · {s['code']}"
+    size, title = fit_text(title, 44, R - L, 32)
+    boxes["name"] = draw_text(d, L, 146, title, size, FG, 700)
+    # 3줄: "고점 대비" + 큰 숫자
+    boxes["label"] = draw_text(d, L, 206, "고점 대비", 28, MUTED, 500)
+    boxes["number"] = draw_text(d, L - 6, 348, fmt_pct(s["dd"]), 160, DOWN, 700)
+    # 4줄: 결론 한 줄
+    size, text = fit_text(s["verdict"], 34, R - L, 26, 500)
+    boxes["verdict"] = draw_text(d, L, 410, text, size, FG, 500)
+    # 5줄: 낙폭 자 미니
+    boxes["ruler"] = draw_ruler(d, s, L, R, 466)
+    # 6줄: 고점 · 현재 · 최대 낙폭
     line = (
         f"고점 {fmt_money(s['peak'], s['currency'])} · 현재 {fmt_money(s['current'], s['currency'])}"
         f" · 최대 낙폭 {fmt_pct(s['mdd'])}"
     )
-    draw_text(d, 60, 524, line, 36, FG, 500)
-    draw_text(d, 60, 578, f"{s['asof']} 기준", 30, MUTED, 500)
+    size, line = fit_text(line, 26, R - L, 20, 500)
+    boxes["stats"] = draw_text(d, L, 588, line, size, MUTED, 500)
     path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(path, "PNG")
+    img.save(path, "PNG", optimize=True)
+    return boxes
 
 
 def write_share_pages(index: dict, out_site_dir: Path, site_url: str, data_dir: Path | None = None) -> int:
