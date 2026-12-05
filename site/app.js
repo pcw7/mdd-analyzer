@@ -517,10 +517,45 @@
     if (note) f.append(el('br'), note);
   }
 
+  // 모션 줄이기 설정(reveal·카운트업 공용)
+  const RM = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  // KPI 카운트업: 값이 바뀔 때만 이전 표시값→새 값을 0.35초 보간한다(서식은 매 프레임 그대로 적용).
+  // 최종값은 DOM 의 data-value 와 처음 텍스트에 즉시 두고 화면 글자만 움직인다. 첫 로드·통화 변경은 즉시 표시.
+  const kpiState = {};
+  const KPI_MS = 350;
+  const easeOut = (t) => 1 - Math.pow(1 - t, 4);
+  function countUp(node, id, num, cur) {
+    const prev = kpiState[id];
+    if (prev && prev.raf) cancelAnimationFrame(prev.raf);
+    const st = { target: num.value, cur, shown: num.value, raf: 0 };
+    kpiState[id] = st;
+    if (!prev || prev.cur !== cur || RM.matches || !Number.isFinite(prev.shown) || !Number.isFinite(num.value) || prev.shown === num.value) return;
+    const from = prev.shown;
+    const to = num.value;
+    st.shown = from;
+    const t0 = performance.now();
+    node.classList.add('counting');
+    const tick = (now) => {
+      const t = Math.min(1, (now - t0) / KPI_MS);
+      st.shown = t >= 1 ? to : from + (to - from) * easeOut(t);
+      node.textContent = num.fmt(st.shown);
+      if (t < 1) st.raf = requestAnimationFrame(tick);
+      else { st.raf = 0; node.classList.remove('counting'); }
+    };
+    node.textContent = num.fmt(from);
+    st.raf = requestAnimationFrame(tick);
+  }
+
   function kpi(label, value, sub, opts = {}) {
+    const valueNode = el('div', opts.id ? { class: 'kpi-value', 'data-kpi': opts.id } : { class: 'kpi-value' }, value);
+    if (opts.num) {
+      valueNode.setAttribute('data-value', String(valueNode.textContent));
+      countUp(valueNode, opts.id, opts.num, opts.cur);
+    }
     return el('div', { class: opts.lead ? 'kpi lead' : 'kpi' },
       el('div', { class: 'kpi-label', text: label }),
-      el('div', opts.id ? { class: 'kpi-value', 'data-kpi': opts.id } : { class: 'kpi-value' }, value),
+      valueNode,
       sub ? el('div', { class: 'kpi-sub', text: sub }) : null);
   }
 
@@ -532,10 +567,10 @@
   function renderKpis(s, cur) {
     const longest = s.longest;
     $('kpis').replaceChildren(
-      kpi('고점 대비 현재', pct(s.current_dd), `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}${s.recover_needed > 0 ? ` · 회복까지 ${recoverText(s.recover_needed)}` : ''}`, { lead: true, id: 'current' }),
-      kpi('현재가', money(s.last_close, cur), `${fmtDay(s.last_day)} 종가`, { id: 'price' }),
-      kpi('최대 하락', pct(s.mdd), `${fmtDay(s.mdd_peak_day)} → ${fmtDay(s.mdd_day)}${s.mdd_recover_needed > 0 ? ` · 회복에 ${recoverText(s.mdd_recover_needed)}` : ''}`),
-      kpi('평균 하락률', pct(s.avg_dd), '매일의 고점 대비 하락률 평균'),
+      kpi('고점 대비 현재', pct(s.current_dd), `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}${s.recover_needed > 0 ? ` · 회복까지 ${recoverText(s.recover_needed)}` : ''}`, { lead: true, id: 'current', cur, num: { value: s.current_dd, fmt: (v) => pct(v) } }),
+      kpi('현재가', money(s.last_close, cur), `${fmtDay(s.last_day)} 종가`, { id: 'price', cur, num: { value: s.last_close, fmt: (v) => money(v, cur) } }),
+      kpi('최대 하락', pct(s.mdd), `${fmtDay(s.mdd_peak_day)} → ${fmtDay(s.mdd_day)}${s.mdd_recover_needed > 0 ? ` · 회복에 ${recoverText(s.mdd_recover_needed)}` : ''}`, { id: 'mdd', cur, num: { value: s.mdd, fmt: (v) => pct(v) } }),
+      kpi('평균 하락률', pct(s.avg_dd), '매일의 고점 대비 하락률 평균', { id: 'avg', cur, num: { value: s.avg_dd, fmt: (v) => pct(v) } }),
       longest
         ? kpi('최장 하락 기간', spanNode(longest.calendar_days),
           `${fmtDay(longest.peak_day)} ~ ${longest.recovered ? fmtDay(longest.recovery_day) : '회복 중'}`)
@@ -841,7 +876,7 @@
   // 첫 로드 reveal: 처음 한 번만 surface 색 덮개가 오른쪽으로 접히며 차트가 왼쪽부터 드러난다
   let revealed = false;
   function revealChart(box) {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (RM.matches) return;
     const cover = el('div', { class: 'chart-reveal' });
     box.append(cover);
     const done = () => cover.remove();
