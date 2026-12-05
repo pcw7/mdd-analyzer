@@ -105,6 +105,7 @@
     $('name').textContent = title;
     $('finding').replaceChildren();
     $('symbol-meta').textContent = '';
+    clearHero();
     document.title = `${title} · MDD 분석기`;
   }
 
@@ -125,11 +126,11 @@
           el('div', { class: 'watch sk-row', 'aria-hidden': 'true' }, blk('sk-line', w), blk('sk-line', '28px'))));
       }
       if (!$('kpis').childElementCount) {
-        $('kpis').replaceChildren(...['72%', '55%', '60%', '50%', '58%'].map((w, i) =>
-          el('div', { class: i ? 'kpi' : 'kpi lead', 'aria-hidden': 'true' },
+        $('kpis').replaceChildren(...['55%', '60%', '50%', '58%'].map((w) =>
+          el('div', { class: 'kpi', 'aria-hidden': 'true' },
             el('div', { class: 'kpi-label' }, blk('sk-label', '45%')),
             el('div', { class: 'kpi-value' }, blk('sk-value', w)),
-            el('div', { class: 'kpi-sub' }, ...Array.from({ length: i ? 3 : 2 }, (_, n) => blk('sk-label', n === 0 ? '90%' : '65%'))))));
+            el('div', { class: 'kpi-sub' }, ...Array.from({ length: 3 }, (_, n) => blk('sk-label', n === 0 ? '90%' : '65%'))))));
       }
       $('result').hidden = false;
     }, 500);
@@ -503,6 +504,7 @@
     renderControls(views);
     renderCompareControls();
     renderTitle(views, view, cur);
+    renderHero(view, cur, thresholds, buy);
     renderKpis(view.summary, cur);
     renderLevels(view, cur, thresholds, buy, base);
     renderChart(view, cur, thresholds, buy);
@@ -570,14 +572,16 @@
     $('name').textContent = title;
     document.title = `${title} · MDD 분석기`;
 
-    const parts = [
-      title !== raw.name ? raw.name : null,
+    // 코드 · 유형 · 통화는 칩, 기간·거래일은 작은 글자
+    $('hero-chips').replaceChildren(...[
       raw.symbol,
       TYPE_NAMES[raw.type] || raw.type,
-      `${fmtDay(s.first_day)} ~ ${fmtDay(s.last_day)} · ${int(s.days)}거래일`,
       `${CURRENCY_NAMES[cur] || cur} 기준${views.adjusted ? ' · 배당 반영' : ''}`,
-    ].filter(Boolean);
-    $('symbol-meta').textContent = parts.join(' · ');
+    ].filter(Boolean).map((t) => el('span', { class: 'chip', text: t })));
+    $('symbol-meta').textContent = [
+      title !== raw.name ? raw.name : null,
+      `${fmtDay(s.first_day)} ~ ${fmtDay(s.last_day)} · ${int(s.days)}거래일`,
+    ].filter(Boolean).join(' · ');
     renderShare();
 
     // 이 화면의 발견: 지금 위치와, 그게 역사적으로 얼마나 흔한지
@@ -661,10 +665,77 @@
     return Number.isFinite(v) ? signedPct(v, v >= 10 ? 0 : 1) : '–';
   }
 
+  function clearHero() {
+    $('hero-num').textContent = '';
+    $('hero-sub').textContent = '';
+    $('hero-status').replaceChildren();
+    $('hero-chips').replaceChildren();
+    $('hero-spark').replaceChildren();
+    $('hero-spark-box').querySelector('.spark-dot')?.remove();
+    $('hero').className = 'hero hero--calm';
+  }
+
+  // 히어로 띠: 큰 하락률 · 상태 칩 · 배경 틴트 · 최근 1년 스파크라인
+  // 상태 판정(우선순위 순, 칩 최대 2개): 저점매수(dd <= buy.level/100) → 기준N 아래(통과한 가장 깊은 기준 t.level)
+  // → 회복 중(현재 에피소드 저점 대비 상승률 > 0, dd < 0) → 고점(dd == 0)
+  function renderHero(view, cur, thresholds, buy) {
+    const s = view.summary;
+    const dd = s.current_dd;
+    const atPeak = dd > -0.0005;
+    const numNode = $('hero-num');
+    numNode.textContent = pct(dd);
+    numNode.setAttribute('data-value', numNode.textContent);
+    countUp(numNode, 'current', { value: dd, fmt: (v) => pct(v) }, cur);
+    $('hero-sub').textContent = `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}${s.recover_needed > 0 ? ` · 회복까지 ${recoverText(s.recover_needed)}` : ''}`;
+
+    const chips = [];
+    const inBuy = !atPeak && !!buy && dd <= buy.level / 100 + 1e-12;
+    let below = null;
+    for (const t of thresholds) if (t.level < 0 && dd <= t.level + 1e-12 && (!below || t.level < below.level)) below = t;
+    if (inBuy) chips.push(['buy', '저점매수 구간']);
+    if (below) chips.push(['below', `${below.name} 아래`]);
+    const cur_ep = view.episodes[view.episodes.length - 1];
+    if (!atPeak && cur_ep && !cur_ep.recovered && cur_ep.trough_price > 0) {
+      const up = s.last_close / cur_ep.trough_price - 1;
+      if (up > 0.0005) chips.push(['rec', `회복 중 ${signedPct(up)}`]);
+    }
+    if (atPeak) chips.push(['peak', '고점']);
+    $('hero-status').replaceChildren(...chips.slice(0, 2).map(([k, t]) => el('span', { class: `chip chip--${k}`, text: t })));
+    $('hero').className = `hero ${inBuy ? 'hero--buy' : below ? 'hero--below' : 'hero--calm'}`;
+
+    // 스파크라인: 전체 일별 하락률의 마지막 365일, x 균등
+    const sr = view.series;
+    const n = Math.min(365, sr.dd.length);
+    const dds = sr.dd.slice(sr.dd.length - n);
+    const W = 240, H = 64, padT = 4, padB = 4, padX = 3;
+    const min = Math.min(-0.01, ...dds);
+    const xs = (i) => padX + (n > 1 ? (i / (n - 1)) * (W - 2 * padX) : 0);
+    const ys = (v) => padT + (v / min) * (H - padT - padB); // 0 → 위, min → 아래
+    const NS = 'http://www.w3.org/2000/svg';
+    const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+    const pts = dds.map((v, i) => `${xs(i).toFixed(1)},${ys(v).toFixed(1)}`);
+    const line = `M${pts.join('L')}`;
+    const area = `${line}L${xs(n - 1).toFixed(1)},${ys(0).toFixed(1)}L${xs(0).toFixed(1)},${ys(0).toFixed(1)}Z`;
+    const grad = mk('linearGradient', { id: 'spark-fill', x1: '0', y1: '0', x2: '0', y2: '1' });
+    grad.append(mk('stop', { offset: '0', 'stop-color': 'var(--accent-color)', 'stop-opacity': '0.18' }), mk('stop', { offset: '1', 'stop-color': 'var(--accent-color)', 'stop-opacity': '0' }));
+    $('hero-spark').replaceChildren(
+      mk('defs', {}),
+      mk('line', { x1: '0', x2: String(W), y1: ys(0).toFixed(1), y2: ys(0).toFixed(1), class: 'spark-zero', 'vector-effect': 'non-scaling-stroke' }),
+      mk('path', { d: area, fill: 'url(#spark-fill)' }),
+      mk('path', { d: line, class: 'spark-line', fill: 'none', 'vector-effect': 'non-scaling-stroke' }),
+    );
+    $('hero-spark').firstChild.append(grad);
+    const box = $('hero-spark-box').querySelector('.spark-wrap');
+    box.querySelector('.spark-dot')?.remove();
+    const dotEl = el('span', { class: 'spark-dot', 'aria-hidden': 'true' });
+    dotEl.style.left = `${(xs(n - 1) / W) * 100}%`;
+    dotEl.style.top = `${(ys(dds[n - 1]) / H) * 100}%`;
+    box.append(dotEl);
+  }
+
   function renderKpis(s, cur) {
     const longest = s.longest;
     $('kpis').replaceChildren(
-      kpi('고점 대비 현재', pct(s.current_dd), `최고가 ${money(s.ath, cur)} · ${fmtDay(s.ath_day)}${s.recover_needed > 0 ? ` · 회복까지 ${recoverText(s.recover_needed)}` : ''}`, { lead: true, help: true, id: 'current', cur, num: { value: s.current_dd, fmt: (v) => pct(v) } }),
       kpi('현재가', money(s.last_close, cur), `${fmtDay(s.last_day)} 종가`, { id: 'price', cur, num: { value: s.last_close, fmt: (v) => money(v, cur) } }),
       kpi('최대 하락', pct(s.mdd), `${fmtDay(s.mdd_peak_day)} → ${fmtDay(s.mdd_day)}${s.mdd_recover_needed > 0 ? ` · 회복에 ${recoverText(s.mdd_recover_needed)}` : ''}`, { id: 'mdd', cur, num: { value: s.mdd, fmt: (v) => pct(v) } }),
       kpi('평균 하락률', pct(s.avg_dd), '매일의 고점 대비 하락률 평균', { id: 'avg', cur, num: { value: s.avg_dd, fmt: (v) => pct(v) } }),

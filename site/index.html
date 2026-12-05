@@ -64,14 +64,25 @@
     </header>
 
     <main class="canvas" id="main">
-      <div class="title-row">
-        <div class="title-text">
+      <section class="hero hero--calm" id="hero" aria-label="요약">
+        <div class="hero-id">
           <h1 id="name">불러오는 중</h1>
+          <div class="chips" id="hero-chips"></div>
           <p class="finding" id="finding"></p>
           <p class="stamp" id="symbol-meta"></p>
-          <button type="button" class="mini-btn" id="share-link" title="메신저에 붙이면 하락률 카드가 보여요" hidden>링크 복사</button>
         </div>
-      </div>
+        <div class="hero-now">
+          <div class="hero-label">고점 대비 현재<button type="button" class="info" aria-label="설명" aria-expanded="false" data-help="help-kpi">ⓘ</button></div>
+          <div class="hero-num" id="hero-num" data-kpi="current"></div>
+          <div class="hero-sub" id="hero-sub"></div>
+          <div class="chips" id="hero-status"></div>
+        </div>
+        <div class="hero-spark" id="hero-spark-box">
+          <div class="spark-label">최근 1년</div>
+          <div class="spark-wrap"><svg id="hero-spark" viewBox="0 0 240 64" preserveAspectRatio="none" role="img" aria-label="최근 1년 고점 대비 하락률 추이"></svg></div>
+        </div>
+        <button type="button" class="mini-btn hero-share" id="share-link" title="메신저에 붙이면 하락률 카드가 보여요" hidden>링크 복사</button>
+      </section>
 
       <div class="filters" id="filters">
         <div class="filters-main">
@@ -104,7 +115,7 @@
       <p id="status" class="status" role="status" aria-live="polite" hidden></p>
 
       <div id="result" hidden>
-        <section class="kpis" id="kpis" aria-label="요약"></section>
+        <section class="kpis" id="kpis" aria-label="세부 지표"></section>
 
         <!-- 12열 격자, 간격 12px: 8열 + 4열 = 7열 + 5열 = 12열이라 모든 줄이 같은 좌우 끝선에 닿는다 -->
         <div class="grid">
@@ -227,7 +238,7 @@
       </div>
     </main>
     <nav class="tabbar" id="tabbar" aria-label="섹션 이동">
-      <a href="#kpis">요약</a><a href="#chart-panel">차트</a><a href="#levels-panel">기준가</a><a href="#records">기록</a>
+      <a href="#hero">요약</a><a href="#chart-panel">차트</a><a href="#levels-panel">기준가</a><a href="#records">기록</a>
     </nav>
   </div>
   <div popover id="help-cmp" class="help-pop" role="dialog" aria-label="두 종목 비교" tabindex="-1"><dl><dt>두 종목 비교</dt><dd>주소에 ?compare=SPY를 붙이거나 차트 위 비교 상자에서 고르면, 두 종목의 하락률을 겹쳐 볼 수 있어요. 두 종목이 함께 있는 기간만 보고 그 안에서 고점을 다시 잡아요.</dd></dl></div>
