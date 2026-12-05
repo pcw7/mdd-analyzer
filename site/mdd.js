@@ -255,6 +255,75 @@
     return { count, last_day: last };
   }
 
+  // 분할매수 계획(기준별 몫)대로 과거 하락장마다 샀다면 어땠는지 계산한다.
+  // plan: { budget, levels: [{ name, level, share }] } (share 합이 1보다 작으면 남는 몫은 현금)
+  // 비교 대상: 첫 체결일에 예산 전부를 한 번에 사기(lump), 첫 체결일부터 매달 나눠 사기(dca)
+  function simulateLadder(series, episodes, plan, opts) {
+    const { minDepth = -0.10, dcaMonths = 12 } = opts || {};
+    const { days, close, dd } = series;
+    const n = days.length;
+    const levels = [...plan.levels].sort((a, b) => b.level - a.level);
+    const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+    const rows = [];
+    for (const e of episodes) {
+      if (e.depth > minDepth + EPS) continue;
+      const peakI = lowerBound(days, e.peak_day);
+      const endI = e.recovered ? lowerBound(days, e.recovery_day) : n - 1;
+
+      const fills = [];
+      for (const lv of levels) {
+        for (let i = peakI; i <= endI; i++) {
+          if (dd[i] <= lv.level + EPS) {
+            fills.push({ name: lv.name, level: lv.level, day: days[i], price: close[i], amount: plan.budget * lv.share, i });
+            break;
+          }
+        }
+      }
+      const invested = fills.reduce((a, f) => a + f.amount, 0);
+      const shares = fills.reduce((a, f) => a + f.amount / f.price, 0);
+      const evalPrice = close[endI];
+      const row = {
+        peak_day: e.peak_day, trough_day: e.trough_day, recovery_day: e.recovery_day, recovered: e.recovered, depth: e.depth,
+        fills: fills.map(({ i, ...f }) => f),
+        invested, shares,
+        avg_price: fills.length ? invested / shares : null,
+        eval_day: days[endI], eval_price: evalPrice,
+        ladder_return: null, lump_return: null, dca_return: null,
+      };
+      if (fills.length) {
+        const first = Math.min(...fills.map((f) => f.i));
+        row.ladder_return = (shares * evalPrice) / invested - 1;
+        row.lump_return = evalPrice / close[first] - 1;
+        const per = plan.budget / dcaMonths;
+        let bought = 0;
+        let count = 0;
+        for (let k = 0; k < dcaMonths; k++) {
+          const j = lowerBound(days, days[first] + Math.round(k * 30.44));
+          if (j > endI) break;
+          bought += per / close[j];
+          count++;
+        }
+        row.dca_return = (bought * evalPrice) / (per * count) - 1;
+      }
+      rows.push(row);
+    }
+
+    const filledRows = rows.filter((r) => r.fills.length);
+    return {
+      rows,
+      summary: {
+        count: rows.length,
+        filled: filledRows.length,
+        avg_ladder: mean(filledRows.map((r) => r.ladder_return)),
+        avg_lump: mean(filledRows.map((r) => r.lump_return)),
+        avg_dca: mean(filledRows.map((r) => r.dca_return)),
+        ladder_beats_lump: filledRows.filter((r) => r.ladder_return > r.lump_return).length,
+        ladder_beats_dca: filledRows.filter((r) => r.ladder_return > r.dca_return).length,
+      },
+    };
+  }
+
   function lowerBound(arr, x) {
     let lo = 0;
     let hi = arr.length;
@@ -287,6 +356,6 @@
 
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly,
-    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits,
+    analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder,
   };
 });

@@ -307,3 +307,72 @@ test('기준 도달 기록: 지금 도달 중이면 last_day가 마지막 날', 
   assert.equal(h.count, 1);
   assert.equal(h.last_day, 3);
 });
+
+// 분할매수 시뮬레이션: 30일 간격 가격 배열로 분석한 뒤 계획을 돌린다
+function simulate(prices, plan, opts) {
+  const days = prices.map((_, i) => 1000 + i * 30);
+  const r = MDD.analyze(days, prices);
+  return MDD.simulateLadder(r.series, r.episodes, plan, opts);
+}
+const PLAN2 = { budget: 1000, levels: [{ name: '기준1', level: -0.15, share: 0.5 }, { name: '기준2', level: -0.20, share: 0.5 }] };
+
+test('분할매수 시뮬레이션: 기준1·2 체결, 일시 매수·월 분할과 비교', () => {
+  // 100(고점) → 85(기준1) → 80(기준2) → 70 → 100(회복)
+  const { rows, summary } = simulate([100, 85, 80, 70, 100], PLAN2, { dcaMonths: 3 });
+  assert.equal(rows.length, 1);
+  const r = rows[0];
+  assert.equal(r.fills.length, 2);
+  assert.deepEqual(r.fills.map((f) => [f.name, f.price, f.amount]), [['기준1', 85, 500], ['기준2', 80, 500]]);
+  assert.ok(close(r.invested, 1000));
+  assert.ok(close(r.shares, 500 / 85 + 500 / 80));
+  assert.ok(close(r.avg_price, 1000 / r.shares));
+  assert.ok(close(r.ladder_return, r.shares * 100 / 1000 - 1));
+  assert.ok(close(r.lump_return, 100 / 85 - 1));
+  // 첫 체결일(85)부터 +0일(85), +30일(80), +61일(그 뒤 첫 거래일 = 회복일 100)에 1000/3씩
+  assert.ok(close(r.dca_return, ((1000 / 3) * (1 / 85 + 1 / 80 + 1 / 100) * 100) / 1000 - 1));
+  assert.equal(r.eval_day, r.recovery_day);
+  assert.equal(r.eval_price, 100);
+  assert.equal(summary.count, 1);
+  assert.equal(summary.filled, 1);
+  assert.ok(close(summary.avg_ladder, r.ladder_return));
+  assert.equal(summary.ladder_beats_lump, 1);
+  assert.equal(summary.ladder_beats_dca, 1);
+});
+
+test('분할매수 시뮬레이션: 닿지 않은 기준은 체결되지 않고 돈도 쓰지 않는다', () => {
+  const plan = { budget: 1000, levels: [...PLAN2.levels, { name: '기준3', level: -0.5, share: 0.5 }] };
+  const r = simulate([100, 85, 80, 70, 100], { ...plan, levels: [{ ...plan.levels[0], share: 0.25 }, { ...plan.levels[1], share: 0.25 }, plan.levels[2]] }).rows[0];
+  assert.deepEqual(r.fills.map((f) => f.name), ['기준1', '기준2']);
+  assert.ok(close(r.invested, 500));
+});
+
+test('분할매수 시뮬레이션: 진행 중 구간은 마지막 날 종가로 평가한다', () => {
+  const r = simulate([100, 85, 80, 70], PLAN2, { dcaMonths: 2 }).rows[0];
+  assert.equal(r.recovered, false);
+  assert.equal(r.eval_day, 1000 + 3 * 30);
+  assert.equal(r.eval_price, 70);
+  assert.ok(close(r.ladder_return, (500 / 85 + 500 / 80) * 70 / 1000 - 1));
+});
+
+test('분할매수 시뮬레이션: 깊지 않은 구간은 행에 없다', () => {
+  const { rows, summary } = simulate([100, 95, 100], PLAN2);
+  assert.equal(rows.length, 0);
+  assert.equal(summary.count, 0);
+  assert.equal(summary.avg_ladder, null);
+});
+
+test('분할매수 시뮬레이션: 비중 합이 1보다 작아도 남는 돈은 쓰지 않는다', () => {
+  const plan = { budget: 1000, levels: [{ name: '기준1', level: -0.15, share: 0.3 }] };
+  const r = simulate([100, 85, 100], plan).rows[0];
+  assert.ok(close(r.invested, 300));
+  assert.ok(close(r.ladder_return, 100 / 85 - 1));
+});
+
+test('분할매수 시뮬레이션: 기준에 닿지 않은 깊은 구간은 수익률이 null', () => {
+  const plan = { budget: 1000, levels: [{ name: '기준1', level: -0.5, share: 1 }] };
+  const { rows, summary } = simulate([100, 85, 100], plan);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].ladder_return, null);
+  assert.equal(rows[0].avg_price, null);
+  assert.equal(summary.filled, 0);
+});
