@@ -541,3 +541,46 @@ test('checkSeries·checkPrices·checkIndex: 깨진 JSON 을 한글 문장으로 
   assert.match(MDD.checkIndex({ tickers: [{ code: 'QQQ' }] }), /1번째/);
   assert.match(MDD.checkIndex({}), /tickers/);
 });
+
+test('parseSettings·levelStatus·levelCopyText·presetStart·checkLadder: 화면에서 옮겨 온 계산', () => {
+  const st = MDD.parseSettings('80', ['-15', '20', 'abc']);
+  assert.equal(st.base, 0.8);
+  assert.deepEqual(st.thresholds.map((t) => t.level), [-0.15, -0.2, 0]);
+  assert.equal(MDD.parseSettings('', ['-15', '-20', '-35']).base, 0.8);
+  const s = { ath: 100, current_dd: -0.1, last_close: 90 };
+  assert.deepEqual(MDD.levelStatus(s, -0.2), { price: 80, reached: false, progress: 0.5 });
+  assert.equal(MDD.levelStatus(s, -0.1).reached, true);
+  assert.equal(MDD.levelStatus(s, 0).progress, 1);
+  assert.deepEqual(MDD.levelCopyText(71234.5, 'KRW', true), { text: '71200', limit: 71200 });
+  assert.deepEqual(MDD.levelCopyText(71234.5, 'KRW', false), { text: '71235', limit: null });
+  assert.deepEqual(MDD.levelCopyText(123.456, 'USD', false), { text: '123.46', limit: null });
+  assert.equal(MDD.presetStart(0), '');
+  assert.equal(MDD.presetStart(1, new Date(2024, 1, 29)), '2023-02-28'); // 2/29 → 2/28
+  assert.equal(MDD.presetStart(4, new Date(2024, 1, 29)), '2020-02-29');
+  assert.equal(MDD.presetStart(5, new Date(2026, 11, 5)), '2021-12-05');
+  const ok = MDD.checkLadder('1000', ['25', '25', '25', '25']);
+  assert.equal(ok.error, null);
+  assert.deepEqual(ok.shares, [0.25, 0.25, 0.25, 0.25]);
+  assert.equal(ok.total, 100);
+  assert.match(MDD.checkLadder('', ['25', '25', '25', '25']).error, /투자금/);
+  assert.match(MDD.checkLadder('1000', ['50', '50', '50', '0']).error, /150%/);
+  assert.deepEqual(MDD.checkLadder('1000', ['-5', 'x', '', '10']).shares, [0, 0, 0, 0.1]);
+});
+
+test('buildViews: 기간·배당·환율 조합과 오류 문장', () => {
+  const raw = { symbol: 'QQQ', currency: 'USD', d: [1, 2, 3, 4, 5], close: [100, 90, 95, 80, 100], adj: [101, 91, 96, 81, 101] };
+  const v = MDD.buildViews(raw, {});
+  assert.equal(v.native.currency, 'USD');
+  assert.equal(v.krw, null);
+  assert.match(v.krwNote, /환율 데이터가 없어서/);
+  assert.equal(v.adjusted, false);
+  const fx = { d: [2, 3, 4, 5], close: [1300, 1300, 1300, 1300] };
+  const w = MDD.buildViews(raw, { fx, adjusted: true });
+  assert.equal(w.adjusted, true);
+  assert.equal(w.krw.currency, 'KRW');
+  assert.match(w.krwNote, /1970\.01\.03부터/); // 환율이 하루 늦게 시작
+  assert.equal(w.krw.summary.last_close, 101 * 1300);
+  assert.equal(MDD.buildViews({ ...raw, currency: 'KRW' }, {}).krwNote, null);
+  assert.throws(() => MDD.buildViews(raw, { start: '1970-01-05', end: '1970-01-02' }), /시작일이 종료일보다/);
+  assert.throws(() => MDD.buildViews(raw, { start: '1970-01-06' }), /너무 적어요/);
+});

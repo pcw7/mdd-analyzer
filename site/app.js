@@ -482,13 +482,7 @@
   /* ---------- 계산 ---------- */
 
   function readSettings() {
-    const baseRaw = Number($('base').value);
-    const base = clamp(Number.isFinite(baseRaw) && baseRaw > 0 ? baseRaw : 80, 1, 100) / 100;
-    const thresholds = ['t1', 't2', 't3'].map((id, i) => {
-      const raw = Number($(id).value);
-      return { name: `기준${i + 1}`, level: clamp(Number.isFinite(raw) ? -Math.abs(raw) : 0, -99, 0) / 100 };
-    });
-    return { base, thresholds };
+    return MDD.parseSettings($('base').value, ['t1', 't2', 't3'].map((id) => $(id).value));
   }
 
   // 기간·배당 반영 설정이 바뀔 때만 다시 계산한다.
@@ -499,40 +493,7 @@
     const end = $('end').value;
     const key = [raw.symbol, adjusted, start, end, state.fx ? state.fx.symbol : ''].join('|');
     if (key === state.viewsKey) return state.views;
-
-    const startDay = start ? MDD.isoToDay(start) : null;
-    const endDay = end ? MDD.isoToDay(end) : null;
-    if (startDay != null && endDay != null && startDay > endDay) throw new Error('시작일이 종료일보다 늦어요.');
-
-    const cut = MDD.slice(raw.d, adjusted ? raw.adj : raw.close, startDay, endDay);
-    let native;
-    try {
-      native = MDD.analyze(cut.days, cut.values);
-    } catch {
-      throw new Error('선택한 기간에 데이터가 너무 적어요. 기간을 넓혀 주세요.');
-    }
-    native.currency = raw.currency;
-
-    let krw = null;
-    let krwNote = null;
-    if (raw.currency && raw.currency !== 'KRW') {
-      if (!state.fx) {
-        krwNote = `${raw.currency}/KRW 환율 데이터가 없어서 원화 기준은 볼 수 없어요.`;
-      } else {
-        const k = MDD.toKrw(cut.days, cut.values, state.fx.d, state.fx.close);
-        try {
-          krw = MDD.analyze(k.days, k.values);
-          krw.currency = 'KRW';
-          if (krw.summary.first_day !== native.summary.first_day) {
-            krwNote = `환율 데이터가 ${fmtDay(krw.summary.first_day)}부터 있어서, 원화 기준은 그날부터 계산했어요.`;
-          }
-        } catch {
-          krwNote = '선택한 기간에는 환율 데이터가 부족해서 원화 기준을 계산할 수 없어요.';
-        }
-      }
-    }
-
-    state.views = { native, krw, krwNote, adjusted };
+    state.views = MDD.buildViews(raw, { adjusted, start, end, fx: state.fx });
     state.viewsKey = key;
     return state.views;
   }
@@ -860,8 +821,9 @@
     const box = $('hero-verdict');
     box.replaceChildren();
     ensureLadderBudget(cur);
-    const budget = Number($('ladder-budget').value);
-    const shares = [0, 1, 2, 3].map((i) => Math.max(0, Number($(`ladder-s${i}`).value) || 0) / 100);
+    const check = MDD.checkLadder($('ladder-budget').value, [0, 1, 2, 3].map((i) => $(`ladder-s${i}`).value));
+    const budget = check.budget;
+    const shares = check.shares;
     const levels = [
       ...thresholds.map((t, i) => ({ name: t.name, level: t.level, share: shares[i] })),
       { name: '저점매수', level: buy ? buy.level / 100 : null, share: shares[3] },
@@ -873,7 +835,7 @@
       return;
     }
     const names = fillNames(p.reached);
-    const total = shares.reduce((a, b) => a + b, 0);
+    const total = check.total / 100;
     const shareText = `${Number((p.share * 100).toFixed(1))}%`;
     if (total > 1 + 1e-9) {
       box.append(`${names} 도달 · 비중 합이 100%를 넘어 계획을 계산할 수 없어요`);
@@ -902,15 +864,13 @@
 
   function fillLevel(row, view, cur, level, extra) {
     const s = view.summary;
-    const price = s.ath * (1 + level);
-    const reached = s.current_dd <= level + 1e-12;
-    const progress = level < 0 ? clamp(s.current_dd / level, 0, 1) : 1;
+    const { price, reached, progress } = MDD.levelStatus(s, level);
     row.querySelector('[data-role="price"]').textContent = money(price, cur);
     // 복사 버튼: 국내 주식은 호가 단위로 내린 지정가, 그 밖에는 기준가 그대로(원화는 정수, 달러는 센트)
-    const limit = krxStock(cur) ? MDD.krxLimitPrice(price) : null;
+    const { text: copyText, limit } = MDD.levelCopyText(price, cur, krxStock(cur));
     const copyBtn = row.querySelector('[data-role="copy"]');
-    copyBtn.dataset.value = limit != null ? String(limit) : cur === 'KRW' ? String(Math.round(price)) : price.toFixed(2);
-    copyBtn.title = `${limit != null ? '호가 단위로 내린 지정가' : '기준가'} ${copyBtn.dataset.value} 복사`;
+    copyBtn.dataset.value = copyText;
+    copyBtn.title = `${limit != null ? '호가 단위로 내린 지정가' : '기준가'} ${copyText} 복사`;
     row.querySelector('[data-role="fill"]').style.width = `${(progress * 100).toFixed(1)}%`;
     const sub = row.querySelector('[data-role="sub"]');
     sub.replaceChildren();
@@ -2334,11 +2294,11 @@
       now.textContent = '';
     };
 
-    const budget = Number($('ladder-budget').value);
-    const shares = [0, 1, 2, 3].map((i) => Math.max(0, Number($(`ladder-s${i}`).value) || 0));
-    const total = shares.reduce((a, b) => a + b, 0);
-    if (!(budget > 0)) return reset('투자금을 입력해 주세요.', true);
-    if (total > 100 + 1e-9) return reset(`비중 합이 ${total}%예요. 100%를 넘으면 계산할 수 없어요.`, true);
+    const check = MDD.checkLadder($('ladder-budget').value, [0, 1, 2, 3].map((i) => $(`ladder-s${i}`).value));
+    if (check.error) return reset(check.error, true);
+    const budget = check.budget;
+    const shares = check.shares.map((v) => v * 100);
+    const total = check.total;
 
     const plan = {
       budget,
@@ -2562,15 +2522,7 @@
 
   function applyPreset(years) {
     state.preset = years;
-    if (years === 0) {
-      $('start').value = '';
-    } else {
-      const d = new Date();
-      const month = d.getMonth();
-      d.setFullYear(d.getFullYear() - years);
-      if (d.getMonth() !== month) d.setDate(0); // 2월 29일 → 2월 28일
-      $('start').value = localISO(d);
-    }
+    $('start').value = MDD.presetStart(years);
     $('end').value = '';
     markPreset();
   }

@@ -558,9 +558,98 @@
     return rows.find((r) => r.cum_pct >= base - 1e-12) || null;
   }
 
+  // ---------- 화면(app.js)에서 옮겨 온 순수 계산. app.js 는 DOM 을 읽어 넘기고 결과를 그리기만 한다 ----------
+  const clampNum = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const isoDots = (day) => dayToISO(day).replaceAll('-', '.');
+
+  // 저점매수 회복률(%)과 기준1·2·3(%) 입력 → { base: 0~1, thresholds: [{ name, level(음수 비율) }] }
+  function parseSettings(baseRaw, levelsRaw) {
+    const b = Number(baseRaw);
+    const base = clampNum(Number.isFinite(b) && b > 0 ? b : 80, 1, 100) / 100;
+    const thresholds = [0, 1, 2].map((i) => {
+      const raw = Number(levelsRaw[i]);
+      return { name: `기준${i + 1}`, level: clampNum(Number.isFinite(raw) ? -Math.abs(raw) : 0, -99, 0) / 100 };
+    });
+    return { base, thresholds };
+  }
+
+  // 기간·배당 반영·환율을 조합한 뷰 { native, krw, krwNote, adjusted }. 실패는 화면에 그대로 보일 한글 문장으로 던진다
+  function buildViews(raw, { adjusted = false, start = '', end = '', fx = null } = {}) {
+    const useAdj = adjusted && !!raw.adj;
+    const startDay = start ? isoToDay(start) : null;
+    const endDay = end ? isoToDay(end) : null;
+    if (startDay != null && endDay != null && startDay > endDay) throw new Error('시작일이 종료일보다 늦어요.');
+    const cut = slice(raw.d, useAdj ? raw.adj : raw.close, startDay, endDay);
+    let native;
+    try {
+      native = analyze(cut.days, cut.values);
+    } catch {
+      throw new Error('선택한 기간에 데이터가 너무 적어요. 기간을 넓혀 주세요.');
+    }
+    native.currency = raw.currency;
+    let krw = null;
+    let krwNote = null;
+    if (raw.currency && raw.currency !== 'KRW') {
+      if (!fx) {
+        krwNote = `${raw.currency}/KRW 환율 데이터가 없어서 원화 기준은 볼 수 없어요.`;
+      } else {
+        const k = toKrw(cut.days, cut.values, fx.d, fx.close);
+        try {
+          krw = analyze(k.days, k.values);
+          krw.currency = 'KRW';
+          if (krw.summary.first_day !== native.summary.first_day) {
+            krwNote = `환율 데이터가 ${isoDots(krw.summary.first_day)}부터 있어서, 원화 기준은 그날부터 계산했어요.`;
+          }
+        } catch {
+          krwNote = '선택한 기간에는 환율 데이터가 부족해서 원화 기준을 계산할 수 없어요.';
+        }
+      }
+    }
+    return { native, krw, krwNote, adjusted: useAdj };
+  }
+
+  // 기준 하나의 상태: 기준가, 도달 여부, 진행률(0~1)
+  function levelStatus(summary, level) {
+    return {
+      price: summary.ath * (1 + level),
+      reached: summary.current_dd <= level + 1e-12,
+      progress: level < 0 ? clampNum(summary.current_dd / level, 0, 1) : 1,
+    };
+  }
+
+  // 복사 단추에 넣을 숫자: 국내 주식은 호가 단위로 내린 지정가, 원화는 정수, 그 밖에는 센트까지. { text, limit }
+  function levelCopyText(price, currency, krx) {
+    const limit = krx ? krxLimitPrice(price) : null;
+    const text = limit != null ? String(limit) : currency === 'KRW' ? String(Math.round(price)) : price.toFixed(2);
+    return { text, limit };
+  }
+
+  // 기간 프리셋의 시작일(로컬 날짜 'YYYY-MM-DD'). 0년이면 ''. 2월 29일의 n년 전이 없으면 2월 28일
+  function presetStart(years, now = new Date()) {
+    if (!years) return '';
+    const d = new Date(now.getTime());
+    const month = d.getMonth();
+    d.setFullYear(d.getFullYear() - years);
+    if (d.getMonth() !== month) d.setDate(0);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  // 분할매수 입력 검증: 투자금과 비중(%) 4개 → { budget, shares(비율), total(%), error }
+  function checkLadder(budgetRaw, sharesRaw) {
+    const budget = Number(budgetRaw);
+    const pcts = [0, 1, 2, 3].map((i) => Math.max(0, Number(sharesRaw[i]) || 0));
+    const total = pcts.reduce((a, b) => a + b, 0);
+    let error = null;
+    if (!(budget > 0)) error = '투자금을 입력해 주세요.';
+    else if (total > 100 + 1e-9) error = `비중 합이 ${total}%예요. 100%를 넘으면 계산할 수 없어요.`;
+    return { budget: budget > 0 ? budget : 0, shares: pcts.map((v) => v / 100), total, error };
+  }
+
   return {
     LEVELS, EPS, dayToISO, isoToDay, drawdown, distribution, episodes, yearly, cleanSeries,
     analyze, slice, toKrw, buyLine, recoverNeeded, currentRank, episodeStats, levelHits, simulateLadder, todayPlan, afterLevel, similarEpisodes, recentDeeper, krxTick, krxLimitPrice, dataAge, calendarGrid, overlayPaths, costStats, formatPlan, parsePlan,
     checkSeries, checkPrices, checkIndex,
+    parseSettings, buildViews, levelStatus, levelCopyText, presetStart, checkLadder,
   };
 });
