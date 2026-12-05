@@ -235,6 +235,20 @@
     }
   }
 
+  // 첫 로드 카드 페이드: 한 번만. 최대 8개까지 28ms 간격(마지막 끝 약 400ms), 이후는 끝나면 클래스 제거
+  let introPending = false;
+  function startIntro() {
+    if (RM.matches) return;
+    const root = $('result');
+    const items = [...root.querySelectorAll(':scope > .kpis, .panel')];
+    items.forEach((n, i) => { n.style.animationDelay = `${Math.min(i, 7) * 28}ms`; });
+    root.classList.add('intro');
+    setTimeout(() => {
+      root.classList.remove('intro');
+      items.forEach((n) => { n.style.animationDelay = ''; });
+    }, 7 * 28 + 200 + 50);
+  }
+
   async function load(query) {
     const q = String(query || '').trim();
     if (!q) return false;
@@ -273,6 +287,7 @@
         t.finished.then(done, done);
       } else {
         render();
+        if (!hadPrev) introPending = true;
       }
       return true;
     } catch (err) {
@@ -284,6 +299,7 @@
       return false;
     } finally {
       if (my === state.req) skelClear(false);
+      if (introPending) { introPending = false; startIntro(); }
       if (my === state.req && !deferredDone) {
         document.body.classList.remove('loading');
         $('result').removeAttribute('aria-busy');
@@ -1565,8 +1581,16 @@
     for (const b of document.querySelectorAll('#theme-toggle button')) b.setAttribute('aria-pressed', String(b.dataset.themePref === pref));
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', css('--ground') || '#f8f8f8');
-    if (redraw) render();
+    if (redraw) {
+      if (!RM.matches) {
+        root.classList.add('theme-switching');
+        clearTimeout(themeTimer);
+        themeTimer = setTimeout(() => root.classList.remove('theme-switching'), 260);
+      }
+      render();
+    }
   }
+  let themeTimer = 0;
   function initTheme() {
     applyTheme(themePref(), false);
     $('theme-toggle').addEventListener('click', (e) => {
