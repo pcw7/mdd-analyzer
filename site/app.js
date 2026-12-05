@@ -653,7 +653,7 @@
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(px, py, 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = n.hue ? c.hue : c.text;
+        ctx.fillStyle = c.text;
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = c.surface;
@@ -738,7 +738,7 @@
 
     // 주석: 현재 위치, 최대 하락 지점
     const mddI = sr.days.indexOf(s.mdd_day);
-    const notes = [{ x: pts[n - 1].x, y: pts[n - 1].y, label: `현재 ${pct(s.current_dd)}`, hue: true }];
+    const notes = [{ x: pts[n - 1].x, y: pts[n - 1].y, label: `현재 ${pct(s.current_dd)}` }];
     if (mddI >= 0 && mddI !== n - 1) notes.push({ x: pts[mddI].x, y: pts[mddI].y, label: `최대 하락 ${pct(s.mdd)} · ${fmtDay(s.mdd_day).slice(0, 7)}` });
     if (priceMode) {
       const peakI = sr.days.indexOf(s.mdd_peak_day);

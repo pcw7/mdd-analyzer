@@ -91,7 +91,7 @@ a { color: inherit; }
 button, input { font: inherit; color: inherit; }
 .num, table, .kpi-value, .level-price { font-variant-numeric: tabular-nums; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-:focus-visible { outline: 2px solid var(--chart-1); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* ---------- shell: 종목 목록 + 캔버스 ---------- */
 .app { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100svh; }
@@ -104,8 +104,8 @@ button, input { font: inherit; color: inherit; }
 }
 .brand { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; }
 .mark { width: 22px; height: 22px; flex: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.mark-ath { stroke: var(--text); stroke-width: 1.5; }
-.mark-curve { stroke: var(--chart-1); stroke-width: 2; }
+.mark-ath { stroke: var(--faint); stroke-width: 1.5; }
+.mark-curve { stroke: var(--text); stroke-width: 2; }
 .brand-name { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
 .sheet-close { display: none; }
 .scope { margin: 6px 8px 0; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
@@ -130,14 +130,14 @@ button, input { font: inherit; color: inherit; }
   transition: background-color var(--t-hover) ease, color var(--t-hover) ease;
 }
 .watch:hover { background: var(--active); color: var(--text); }
-.watch[aria-current="page"] { background: var(--active); color: var(--text); font-weight: 500; }
+.watch[aria-current="page"] { background: var(--raised); color: var(--text); font-weight: 500; }
 .watch .watch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch .watch-dd { flex: none; font-variant-numeric: tabular-nums; color: var(--faint); }
 .watch[aria-current="page"] .watch-dd { color: var(--text); }
 .watch[hidden] { display: none; }
 
 .sidebar-foot { margin-top: auto; padding: 24px 8px 0; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
-.sidebar-foot a { display: inline-block; margin-top: 6px; color: var(--muted); }
+.sidebar-foot a { display: inline-block; margin-top: 6px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 .phonebar { display: none; }
 
@@ -163,7 +163,7 @@ button, input { font: inherit; color: inherit; }
   transition: background-color var(--t-hover) ease, color var(--t-hover) ease;
 }
 .segmented button:hover { color: var(--text); }
-.segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 500; }
+.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--surface); font-weight: 500; }
 .segmented button:disabled { cursor: not-allowed; opacity: 0.5; }
 .dates { display: flex; align-items: center; gap: 6px; color: var(--faint); }
 .dates input {
@@ -240,8 +240,8 @@ body.loading #result { opacity: 0.5; transition: opacity 120ms ease; }
 .level-price { font-size: 18px; line-height: 24px; font-weight: 700; }
 .is-buy .level-name { color: var(--text); font-weight: 500; }
 .level-tag { font-weight: 400; color: var(--faint); }
-.track { position: relative; height: 4px; margin-top: 10px; border-radius: 999px; background: var(--raised); overflow: hidden; }
-.track > span { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 999px; background: var(--accent); }
+.track { position: relative; height: 4px; margin-top: 10px; border-radius: 0; background: var(--raised); overflow: hidden; }
+.track > span { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 0 999px 999px 0; background: var(--accent); }
 .level-sub { margin-top: 6px; color: var(--faint); font-size: var(--fs-small); line-height: 16px; }
 .level-sub .reached { color: var(--text); font-weight: 500; }
 .panel-foot { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--rule); color: var(--muted); line-height: 30px; }
@@ -283,8 +283,8 @@ body.loading #result { opacity: 0.5; transition: opacity 120ms ease; }
 .pill.ink { background: var(--accent); color: var(--surface); }
 
 /* 회복률: 얇은 회색 막대 + 기준선 눈금 */
-.meter { position: relative; display: inline-block; width: 48px; height: 3px; margin-right: 8px; vertical-align: middle; border-radius: 999px; background: var(--raised); }
-.meter > span { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--faint); }
+.meter { position: relative; display: inline-block; width: 48px; height: 3px; margin-right: 8px; vertical-align: middle; border-radius: 0; background: var(--raised); }
+.meter > span { position: absolute; inset: 0 auto 0 0; border-radius: 0 999px 999px 0; background: var(--faint); }
 .meter > i { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--text); }
 tr.buy .meter > span { background: var(--accent); }
 
@@ -307,7 +307,7 @@ tr.buy .meter > span { background: var(--accent); }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; height: var(--control-height); padding: 0 12px;
-  border: 1px solid var(--control); border-radius: var(--radius-control); background: var(--surface); font-weight: 500; cursor: pointer;
+  border: 1px solid var(--accent); border-radius: var(--radius-control); background: var(--accent); color: var(--surface); font-weight: 500; cursor: pointer;
 }
 
 /* ---------- tablet ---------- */
