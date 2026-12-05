@@ -360,3 +360,29 @@ def test_download_drops_unfinished_bar(monkeypatch):
     data._cache.clear()
     out, _ = data._download("BTC-TEST")
     assert list(out.index.strftime("%Y-%m-%d")) == ["2026-12-04"]
+
+
+@pytest.mark.parametrize(
+    "now_et, last_trade_et, kept",
+    [
+        ("2026-12-04 17:17", "2026-12-04 16:59:58", 2),  # 17:00 마감 뒤 조용함 → 그날 봉은 끝난 것 (배포 시각)
+        ("2026-12-04 10:00", "2026-12-04 09:59:50", 1),  # 장중, 방금 거래됨 → 뺀다
+        ("2026-12-04 22:40", "2026-12-04 22:39:00", 1),  # 야후가 18:00 이후 거래를 같은 날로 적어도 거래 중이면 뺀다
+    ],
+)
+def test_drop_unfinished_last_bar_futures_use_last_trade(monkeypatch, now_et, last_trade_et, kept):
+    # 선물·환율은 야후가 정규장을 00:00~23:59로 적는다. 실제 마감은 거래가 멈췄는지로 본다.
+    tz = "America/New_York"
+    monkeypatch.setattr(data, "_now", lambda: pd.Timestamp(now_et, tz=tz))
+    df = _bars("2026-12-03", "2026-12-04")
+    meta = {**_session("2026-12-04 00:00", "2026-12-04 23:59", tz), "regularMarketTime": pd.Timestamp(last_trade_et, tz=tz)}
+    assert len(data.drop_unfinished_last_bar(df, meta)) == kept
+
+
+def test_drop_unfinished_last_bar_when_bar_is_ahead_of_session(monkeypatch):
+    # 야후의 정규장 날짜가 아직 전날인데 다음 거래일 봉이 이미 시작된 경우(선물 18:00 개장)도 뺀다
+    tz = "America/New_York"
+    monkeypatch.setattr(data, "_now", lambda: pd.Timestamp("2026-12-03 18:30", tz=tz))
+    df = _bars("2026-12-03", "2026-12-04")
+    meta = {**_session("2026-12-03 00:00", "2026-12-03 23:59", tz), "regularMarketTime": pd.Timestamp("2026-12-03 18:29", tz=tz)}
+    assert len(data.drop_unfinished_last_bar(df, meta)) == 1

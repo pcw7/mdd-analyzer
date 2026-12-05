@@ -70,6 +70,9 @@ def fx_symbol(currency: str) -> str | None:
 # 마감 뒤 이 시간까지는 그날 종가가 아직 확정되지 않은 것으로 본다
 # (야후는 코스피 마감을 15:00으로 적지만 실제 종가는 15:30에 나온다)
 SETTLE_MARGIN = pd.Timedelta(minutes=30)
+# 마지막 거래가 이보다 오래됐으면 지금은 거래 중이 아닌 것으로 본다
+# (선물·환율은 야후가 정규장을 00:00~23:59로 적어서, 실제 마감 여부는 거래가 멈췄는지로 판단한다)
+QUIET_AFTER = pd.Timedelta(minutes=15)
 
 
 def _now() -> pd.Timestamp:
@@ -90,8 +93,9 @@ def drop_unfinished_last_bar(df: pd.DataFrame, meta: dict) -> pd.DataFrame:
     """아직 끝나지 않은 거래일의 봉(장중 임시 종가)을 뺀다.
 
     비트코인처럼 24시간 거래되는 자산은 받는 시점의 당일 봉이 늘 미완성이고, 주식도 장중에 받으면 같다.
-    야후 메타데이터의 정규장 시작·끝으로 판단한다: 마지막 봉의 날짜가 지금 정규장의 날짜이고
-    아직 마감 뒤 SETTLE_MARGIN이 지나지 않았으면 뺀다. df 인덱스는 거래소 현지 날짜(시간대 없음)여야 한다.
+    야후 메타데이터로 판단한다: 마지막 봉이 지금 정규장 날짜(또는 그 뒤)의 것이고, 아직 마감 뒤
+    SETTLE_MARGIN이 지나지 않았으며, 마지막 거래가 QUIET_AFTER 안에 있어 실제로 거래 중이면 뺀다.
+    df 인덱스는 거래소 현지 날짜(시간대 없음)여야 한다.
     """
     if df.empty:
         return df
@@ -99,13 +103,16 @@ def drop_unfinished_last_bar(df: pd.DataFrame, meta: dict) -> pd.DataFrame:
     regular = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
     start = _as_ts(regular.get("start"), tzname)
     end = _as_ts(regular.get("end"), tzname)
+    last_trade = _as_ts(meta.get("regularMarketTime"), tzname)
     last_day = df.index[-1]
+    now = _now()
     if start is not None and end is not None:
         session_day = start.normalize().tz_localize(None)
-        unfinished = last_day == session_day and _now() < end + SETTLE_MARGIN
+        trading_now = last_trade is None or now - last_trade < QUIET_AFTER
+        unfinished = last_day >= session_day and now < end + SETTLE_MARGIN and trading_now
     else:
         # 정규장 정보가 없으면 24시간 자산만 UTC 기준 오늘 봉을 뺀다
-        today = _now().tz_convert(tzname or "UTC").normalize().tz_localize(None)
+        today = now.tz_convert(tzname or "UTC").normalize().tz_localize(None)
         unfinished = meta.get("instrumentType") == "CRYPTOCURRENCY" and last_day == today
     return df.iloc[:-1] if unfinished else df
 
