@@ -46,7 +46,7 @@
 
 ### 1단계 — 입체감 CSS (S)
 - [x] **히어로 tilt** — `#hero` 에 `perspective(900px)` 와 포인터 위치 기준 `rotateX/Y` 최대 3°(pointermove, rAF 묶음, 포인터가 나가면 200ms 로 원위치). `(hover: hover) and (pointer: fine)` 에서만, 동작 줄이기면 없음. (S)
-- [ ] **카드 층 그림자** — `.card`·`.kpi` 에 두 겹 그림자(가까운 선명한 그림자 + 먼 흐린 그림자)로 떠 있는 느낌, 호버 시 2px lift. 다크·라이트 토큰으로. (S)
+- [x] **카드 층 그림자** — `.card`·`.kpi` 에 두 겹 그림자(가까운 선명한 그림자 + 먼 흐린 그림자)로 떠 있는 느낌, 호버 시 2px lift. 다크·라이트 토큰으로. (S)
 
 ### 2단계 — 지형 데이터 (S)
 - [x] **`MDD.terrainGrid(days, dd)`** — site/mdd.js 순수 함수: 연도 × ISO 주차(1~53) 격자를 만들고 셀 값은 그 주의 **가장 깊은 하락률**(없는 주는 null). 반환 `{ years, weeks: 53, cells, min }`. node 테스트 4개(연도 범위, 주차 경계, 빈 주, 최솟값). (S)

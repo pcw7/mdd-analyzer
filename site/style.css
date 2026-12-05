@@ -54,6 +54,10 @@
   --t-fast: 150ms;
   --t-base: 200ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  --edge: inset 0 1px 0 rgba(255,255,255,.04); /* 3D 1단계: 다크는 그림자만으론 층이 안 보여 위쪽 밝은 선을 함께 씀 */
+  --shadow-near: 0 1px 2px rgba(0,0,0,.45);
+  --shadow-far: 0 12px 32px -12px rgba(0,0,0,.55);
+  --shadow-far-hover: 0 14px 32px -12px rgba(0,0,0,.7);
 }
 
 :root[data-theme="light"] { /* 시스템 라이트와 같은 값 — 아래 @media 와 동기 유지 */
@@ -70,6 +74,7 @@
   --warning: #8f5200; --warning-bg: #fff3df;
   --pill-bg: #efefef; --pill-ink: #3d3d3d;
   --grid: #e8e8e8;
+  --edge: 0 0 0 rgba(0,0,0,0); --shadow-near: 0 1px 2px rgba(0,0,0,.08); --shadow-far: 0 12px 32px -16px rgba(0,0,0,.14); --shadow-far-hover: 0 14px 32px -16px rgba(0,0,0,.22);
 }
 @media (prefers-color-scheme: light) {
   :root[data-theme="system"] {
@@ -86,6 +91,7 @@
     --warning: #8f5200; --warning-bg: #fff3df;
     --pill-bg: #efefef; --pill-ink: #3d3d3d;
     --grid: #e8e8e8;
+    --edge: 0 0 0 rgba(0,0,0,0); --shadow-near: 0 1px 2px rgba(0,0,0,.08); --shadow-far: 0 12px 32px -16px rgba(0,0,0,.14); --shadow-far-hover: 0 14px 32px -16px rgba(0,0,0,.22);
   }
 }
 
@@ -657,3 +663,12 @@ body.skel .hero-spark::after { height: 64px; }
 .kpi-label:has(> .sk), .kpi-value:has(> .sk), .kpi-sub:has(> .sk) { display: flow-root; } /* 블록 마진이 부모 밖으로 새지 않게 */
 body.skel #base-hint { min-height: 32px; }
 body.skel .status { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); } /* 안내는 유지하되 자리는 차지하지 않게 */
+
+/* ---------- 카드 층 그림자 (3D 1단계-2) ---------- */
+.panel, .kpis, #hero { box-shadow: var(--edge), var(--shadow-near), var(--shadow-far); }
+.watch[aria-current="page"] { box-shadow: inset 2px 0 0 var(--accent-color), var(--shadow-near); }
+@media (hover: hover) {
+  .panel, .kpi { transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease); }
+  .panel:hover:not(:focus-within) { transform: translateY(-2px); box-shadow: var(--edge), var(--shadow-near), var(--shadow-far-hover); }
+  .kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow-far-hover); }
+}
