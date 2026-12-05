@@ -1109,6 +1109,18 @@
     }
   }
 
+  // 오프라인이면 마지막으로 받은 데이터를 보고 있다는 표시
+  function updateOnlineBadge() {
+    $('offline-badge').hidden = navigator.onLine !== false;
+  }
+
+  // 홈 화면 추가·오프라인 열람용 서비스 워커. static 모드(GitHub Pages)에서만, https 또는 localhost일 때만
+  function registerServiceWorker() {
+    const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+    if (MODE !== 'static' || !('serviceWorker' in navigator) || !secure) return;
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
   async function init() {
     $('watchlist').addEventListener('click', (e) => {
       const a = e.target.closest('.watch');
@@ -1226,5 +1238,9 @@
     load(p.get('q') || (list.length ? list[0].code : 'QQQ'));
   }
 
+  window.addEventListener('online', updateOnlineBadge);
+  window.addEventListener('offline', updateOnlineBadge);
+  updateOnlineBadge();
+  registerServiceWorker();
   init();
 })();

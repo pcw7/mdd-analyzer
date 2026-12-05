@@ -8,6 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#141414">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous"></script>
   <script defer src="mode.js"></script>
@@ -27,6 +30,7 @@
         <button type="button" class="sheet-close" id="sheet-close" aria-label="종목 목록 닫기">닫기</button>
       </div>
       <p class="scope" id="data-info"></p>
+      <p class="scope offline-badge" id="offline-badge" hidden>오프라인 · 마지막 데이터</p>
 
       <form id="search" class="search" role="search" autocomplete="off">
         <label class="visually-hidden" for="q">종목 검색</label>

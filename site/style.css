@@ -385,3 +385,6 @@ tr.buy .meter > span { background: var(--primary); }
 }
 .mini-btn:hover { color: var(--text); }
 .mini-btn[hidden] { display: none; }
+
+.offline-badge { margin-top: 2px; color: var(--negative); font-weight: 500; }
+.offline-badge[hidden] { display: none; }
