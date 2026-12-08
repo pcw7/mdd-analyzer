@@ -37,6 +37,15 @@
 - **내 PC**: `.env` 의 같은 이름 뒤 `=` 다음에 따옴표 없이 붙여 넣어요.
 - OpenRouter 에서 "No endpoints found matching your data policy" 가 나오면 **Settings → Privacy** 에서 무료 모델 사용을 켜요.
 - 무료 한도(OpenRouter 하루 50번)를 다 쓰면 그날은 템플릿 문장만 나가요. 끄고 싶으면 Variables 에 `BRIEF_LLM` = `off`.
+- 모델을 바꾸려면 Variables 에 `BRIEF_MODELS` = 쉼표로 나눈 모델 id. `:free` 로 끝나지 않는 id 는 코드가 빼고 경고해요(유료로는 절대 안 불러요).
+
+키를 넣은 뒤 확인: **Actions → 가장 최근 Deploy → Summary** 의 "AI 브리핑" 표와 그 아래 줄
+(`SEC ok 1 none 3 · DART ok 1 none 1 · LLM 시도 4` 같은 모양)과 ⚠ 경고를 봐요.
+
+- `SEC blocked` — User-Agent 형식(이름 · 이메일)을 확인해요.
+- `DART error … 다른 회사(…)` — `tickers.json` 의 `dart`(고유번호)가 다른 회사예요. SK하이닉스 번호는 키 없이 확인하지 못해
+  `00164779` 로 넣었어요 — 경고가 뜨면 OpenDART 의 고유번호 파일(corpCode.xml)에서 찾아 고쳐요.
+- `LLM 시도 n(멈춤: 401)` — 키가 틀렸어요. `429` 는 오늘 무료 한도를 다 쓴 것이라 내일 저절로 돌아와요.
 
 ## 공식 일정 채우기 (해마다 12월)
 

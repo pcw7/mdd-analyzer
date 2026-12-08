@@ -136,7 +136,7 @@ test('buildBrief: 문장은 사실로 채워지고 참조한 사실만 담긴다
   assert.deepEqual(b.facts.map((f) => f.id).sort(), ['px.ath', 'px.chg', 'px.move_x']);
 });
 
-test('writeAll: 가격 파일과 같은 이름으로 쓰고, 옛 파일을 지우고, 깨진 종목이 다른 종목을 막지 않는다', () => {
+test('writeAll: 가격 파일과 같은 이름으로 쓰고, 옛 파일을 지우고, 깨진 종목이 다른 종목을 막지 않는다', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brief-'));
   try {
     const data = path.join(dir, 'data');
@@ -156,7 +156,7 @@ test('writeAll: 가격 파일과 같은 이름으로 쓰고, 옛 파일을 지�
     const origErr = console.error;
     console.error = () => {};
     let stats;
-    try { stats = brief.writeAll(data, out); } finally { console.error = origErr; }
+    try { stats = await brief.writeAll(data, out); } finally { console.error = origErr; }
     assert.deepEqual(stats, { ok: 0, template: 1, skipped: 1, reused: 0, failed: 1, dropped: 0, files: 2 });
     assert.deepEqual(fs.readdirSync(out).sort(), ['005930.KS.json', 'GC_F.json']);
     assert.ok(!fs.existsSync(`${out}.tmp`));
@@ -273,4 +273,150 @@ test('buildBrief: 일정은 사실 지문(facts_hash)에 들지 않고, 조용�
   assert.equal(a.facts_hash, b.facts_hash);
   assert.equal(b.status, 'skipped');
   assert.equal(b.events.length, 1);
+});
+
+// ---------- 6 · 7 · 8단계 연결 ----------
+const USD = { code: 'X', file: 'X.json', currency: 'USD' };
+const fact = (id, kind, value, unit, extra = {}) => ({ id, kind, value, unit, date: '2026-12-03', ...extra });
+const SEC_FACTS = [
+  fact('sec.f1', 'filing', '실적 발표', 'label'), fact('sec.f1.date', 'filing', '2026-12-03', 'date'),
+  fact('sec.rev', 'earnings', 94930000000, 'big', { currency: 'USD' }), fact('sec.rev_yoy', 'earnings', 0.061, 'pct'),
+  fact('sec.op', 'earnings', 28200000000, 'big', { currency: 'USD' }),
+];
+const SEC_SOURCES = [
+  { id: 'sec.f1', title: 'SEC 8-K 2026-12-03', url: 'https://www.sec.gov/Archives/edgar/data/320193/000032019326000001/a.htm' },
+  { id: 'sec.f2', title: '없는 사실', url: 'https://www.sec.gov/x' },
+  { id: 'sec.f1', title: '허용 안 된 주소', url: 'https://evil.example.com/' },
+];
+
+test('bigAmount: 조 · 억 · 만 단위와 통화, 음수는 진짜 빼기 기호', () => {
+  assert.equal(brief.bigAmount(94930000000, 'USD'), '949억 달러');
+  assert.equal(brief.bigAmount(1234000000000, 'KRW'), '1.2조 원');
+  assert.equal(brief.bigAmount(2000000000000, 'KRW'), '2조 원');
+  assert.equal(brief.bigAmount(-512000000, 'USD'), '−5억 달러');
+});
+
+test('템플릿: 실적 → 가격 → 공시 순으로 최대 3문장, 공시 이름과 날짜를 채운다', () => {
+  const { brief: b } = brief.buildBrief(USD, series(300), { extra: { facts: SEC_FACTS, sources: SEC_SOURCES } });
+  assert.equal(b.status, 'template');
+  assert.deepEqual(b.sentences.map((s) => s.text), [
+    '최근 분기 매출은 949억 달러로 한 해 전 같은 분기보다 +6.1%예요.',
+    '영업이익은 282억 달러예요.',
+    '12월 3일에 공시가 나왔어요 — 실적 발표.',
+  ]);
+  assert.deepEqual(b.sources.map((s) => s.title), ['SEC 8-K 2026-12-03']); // 없는 사실 · 허용 안 된 주소는 뺀다
+});
+
+test('validateLlm: 길이 · 한국어 · 숫자 낱말 · 사실 없는 최고/최저를 막는다', () => {
+  const byId = Object.fromEntries([fact('px.chg', 'move', -0.05, 'pct'), fact('px.ath', 'ath', 100, 'money')].map((f) => [f.id, f]));
+  const ok = (raw) => brief.validateLlm({ raw, refs: brief.TEMPLATES ? [] : [] }, byId);
+  assert.equal(ok('오늘 {px.chg} 움직였어요.').ok, true);
+  assert.equal(ok('오늘 {px.ath}로 최고가예요.').ok, true);
+  assert.equal(ok('오늘 3% 움직였어요.').reason, 'digit');
+  assert.equal(ok('평소의 두 배쯤 움직였어요.').reason, 'number_word');
+  assert.equal(ok('지난 한 해 최저 수준이에요.').reason, 'unsupported');
+  assert.equal(ok('Moved {px.chg} today.').reason, 'not_korean');
+  assert.equal(ok(`오늘 {px.chg} 움직였어요.${'아'.repeat(90)}`).reason, 'long');
+  assert.equal(ok('오늘 {px.chg} 움직여서 사세요.').reason, 'forbidden');
+});
+
+test('buildBrief: 검사를 지난 LLM 문장이 있으면 ok, 하나도 없으면 템플릿으로(버린 수는 센다)', () => {
+  const extra = { facts: SEC_FACTS, sources: SEC_SOURCES };
+  const good = { model: 'a/b:free', sentences: [{ raw: '{sec.f1.date}에 {sec.f1} 공시가 있었어요.', refs: ['sec.f1', 'sec.f1.date'] }, { raw: '주가가 오를 것 같아요.', refs: [] }] };
+  let r = brief.buildBrief(USD, series(300), { extra, llmOut: good, llm: true });
+  assert.equal(r.brief.status, 'ok');
+  assert.equal(r.brief.model, 'a/b:free');
+  assert.deepEqual(r.brief.sentences.map((s) => s.text), ['12월 3일에 실적 발표 공시가 있었어요.']);
+  assert.equal(r.dropped, 1);
+  const bad = { model: 'a/b:free', sentences: [{ raw: '매출이 9% 늘었어요.', refs: [] }] };
+  r = brief.buildBrief(USD, series(300), { extra, llmOut: bad, llm: true });
+  assert.equal(r.brief.status, 'template');
+  assert.equal(r.brief.model, 'template');
+  assert.equal(r.dropped, 1);
+});
+
+test('collectFilings: 키 없으면 안 부르고, SEC 한도면 그 실행에서 멈추고, DART 장애면 지난 사실(7일 안)을 stale_since 와 함께', async () => {
+  const tickers = [{ code: 'A', file: 'A.json' }, { code: 'B', file: 'B.json' }, { code: 'K', file: 'K.json' }];
+  const meta = { A: { cik: '1' }, B: { cik: '2' }, K: { dart: '00000001', dart_name: '케이' } };
+  const calls = [];
+  const sec = { secFacts: async ({ cik }) => { calls.push(`sec${cik}`); return { status: 'blocked', facts: [], sources: [] }; } };
+  const dart = { dartFacts: async () => { calls.push('dart'); return { status: 'blocked', facts: [], sources: [], note: '한도' }; } };
+  const now = new Date('2026-12-08T03:00:00Z');
+  const pause = async () => {};
+  let r = await brief.collectFilings(tickers, meta, { env: {}, now, sec, dart, pause });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(r.extra, {});
+  const previous = { 'K.json': { date: '2026-12-05', facts: [fact('dart.f1', 'filing', '분기 보고서', 'label', { date: '2026-12-04' }), fact('dart.f2', 'filing', '배당 결정', 'label', { date: '2026-11-20' })],
+    sources: [{ id: 'dart.f1', title: 'DART', url: 'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261204000001' }] } };
+  r = await brief.collectFilings(tickers, meta, { env: { SEC_USER_AGENT: 'x y@z', DART_API_KEY: 'k' }, now, previous, sec, dart, pause });
+  assert.deepEqual(calls, ['sec1', 'dart']); // B 는 한도 뒤라 부르지 않는다
+  assert.deepEqual(r.stats.sec, { blocked: 2 });
+  assert.equal(r.extra['K.json'].stale_since, '2026-12-05');
+  assert.deepEqual(r.extra['K.json'].facts.map((f) => f.id), ['dart.f1']); // 7일 밖은 뺀다
+  const wrong = { dartFacts: async () => ({ status: 'error', facts: [], sources: [], note: '고유번호 1 가 다른 회사(x)를 가리켜요' }) };
+  r = await brief.collectFilings(tickers, meta, { env: { DART_API_KEY: 'k' }, now, previous, dart: wrong, pause });
+  assert.equal(r.extra['K.json'], undefined); // 다른 회사면 지난 사실도 쓰지 않는다
+});
+
+test('writeAll: LLM 은 사실이 있는 종목만, 시간 예산이 지나면 부르지 않는다', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brief-llm-'));
+  try {
+    const data = path.join(dir, 'data');
+    fs.mkdirSync(data);
+    const quiet = series(300);
+    fs.writeFileSync(path.join(data, 'Q.json'), JSON.stringify(quiet));
+    fs.writeFileSync(path.join(data, 'F.json'), JSON.stringify(quiet));
+    fs.writeFileSync(path.join(data, 'index.json'), JSON.stringify({ tickers: [{ code: 'Q', file: 'Q.json', currency: 'USD' }, { code: 'F', file: 'F.json', currency: 'USD' }] }));
+    const seen = [];
+    const writer = { write: async (e) => { seen.push(e.code); return { model: 'm:free', sentences: [{ raw: '{sec.f1.date}에 {sec.f1} 공시가 있었어요.', refs: [] }] }; }, state: {} };
+    const extra = { 'F.json': { facts: SEC_FACTS.slice(0, 2), sources: [] } };
+    let stats = await brief.writeAll(data, path.join(data, 'brief'), { llm: true, writer, extra });
+    assert.deepEqual(seen, ['F']);
+    assert.equal(stats.ok, 1);
+    stats = await brief.writeAll(data, path.join(data, 'brief'), { llm: true, writer, extra, deadline: Date.now() - 1 });
+    assert.deepEqual(seen, ['F']);
+    assert.equal(stats.template, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- 리뷰 반영 ----------
+test('검사 보강: 모든 유니코드 숫자, LLM 의 숫자 낱말 · 기대/원인 낱말을 막고 템플릿은 그대로 지난다', () => {
+  const byId = Object.fromEntries([fact('px.chg', 'move', -0.05, 'pct'), fact('px.move_x', 'move', 2.4, 'x')].map((f) => [f.id, f]));
+  const v = (raw) => brief.validateLlm({ raw, refs: [] }, byId).reason;
+  assert.equal(v('오늘 ① {px.chg} 움직였어요.'), 'digit');
+  assert.equal(v('오늘 ² 움직였어요.'), 'digit');
+  assert.equal(v('오늘 십 퍼센트 넘게 움직였어요.'), 'number_word');
+  assert.equal(v('오늘 {px.chg} 움직여 반등 기대가 커요.'), 'forbidden');
+  assert.equal(v('실적 영향으로 {px.chg} 움직였어요.'), 'forbidden');
+  assert.equal(brief.validateLlm({ raw: brief.TEMPLATES.move, refs: [] }, byId).ok, true);
+});
+
+test('factsHash: 공시 이름(문자열)이 바뀌면 지문도 바뀐다', () => {
+  const a = brief.factsHash([fact('sec.f1', 'filing', '실적 발표', 'label')]);
+  const b = brief.factsHash([fact('sec.f1', 'filing', '임원 변동', 'label')]);
+  assert.notEqual(a, b);
+});
+
+test('재사용: stale_since 는 지난 것이 아니라 이번 수집 결과를 따른다', () => {
+  const raw = series(300);
+  const extra = { facts: SEC_FACTS.slice(0, 2), sources: [] };
+  const first = brief.buildBrief(USD, raw, { extra, llm: true, llmOut: { model: 'm:free', sentences: [{ raw: '{sec.f1.date}에 {sec.f1} 공시가 있었어요.', refs: [] }] } }).brief;
+  const previous = { ...first, stale_since: '2026-12-01' };
+  const again = brief.buildBrief(USD, raw, { extra, llm: true, previous });
+  assert.equal(again.reused, true);
+  assert.equal(again.brief.stale_since, undefined);
+  assert.equal(brief.buildBrief(USD, raw, { extra: { ...extra, stale_since: '2026-12-05' }, llm: true, previous }).brief.stale_since, '2026-12-05');
+});
+
+test('collectFilings: 연속 오류 두 번이면 그 소스를 멈추고, 한 종목이 터져도 나머지는 계속, 경고 글은 한 줄로', async () => {
+  const tickers = ['A', 'B', 'C', 'D'].map((c) => ({ code: c, file: `${c}.json` }));
+  const meta = { A: { cik: '1' }, B: { cik: '2' }, C: { cik: '3' }, D: { cik: '4' } };
+  const calls = [];
+  const sec = { secFacts: async ({ cik }) => { calls.push(cik); if (cik === '1') throw new Error('펑'); return { status: 'error', facts: [], sources: [], note: '시간 초과\n::error::가짜' }; } };
+  const r = await brief.collectFilings(tickers, meta, { env: { SEC_USER_AGENT: 'x y@z' }, sec, pause: async () => {} });
+  assert.deepEqual(calls, ['1', '2', '3']); // 1 은 터짐(계속), 2 · 3 연속 오류 → 4 는 안 부름
+  assert.ok(r.notes.some((n) => /A: 공시 모으기 실패/.test(n)));
+  assert.equal(brief.cleanNote('a\nb::c'), 'a b:c');
 });
