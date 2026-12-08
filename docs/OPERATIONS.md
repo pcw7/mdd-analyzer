@@ -27,7 +27,7 @@
 | 이름 | 무엇 | 받는 법 |
 |---|---|---|
 | `SEC_USER_AGENT` | 미국 공시(SEC) 를 읽을 때 밝히는 내 이름과 연락처. 발급받는 키가 아니에요 | 가입 없이 직접 써요. `이름 이메일` 한 줄, 예: `MDD Analyzer hong@example.com`. 이메일은 실제로 받는 주소로 써요(SEC 가 문제 있을 때 연락하는 곳이에요) |
-| `OPENROUTER_API_KEY` | 문장을 다듬는 무료 LLM 키 | ① openrouter.ai 에서 Google · GitHub 로 로그인 ② 오른쪽 위 메뉴 **Keys** → **Create Key** ③ 이름만 넣고(한도 칸은 비워 둬요) 만들면 `sk-or-v1-…` 가 **한 번만** 보여요 — 바로 복사해 둬요. 카드 등록 · 크레딧 충전은 하지 않아요 |
+| `OPENROUTER_API_KEY` | 문장을 다듬는 무료 LLM 키 | ① openrouter.ai 에서 Google · GitHub 로 로그인 ② 오른쪽 위 메뉴 **Keys** → **Create Key** ③ 이름을 넣고 Credit limit 은 `1`(0 이면 무료 모델까지 막힐 수 있어요), Expiration 은 만료 없음 또는 가장 긴 기간으로 만들면 `sk-or-v1-…` 가 **한 번만** 보여요 — 바로 복사해 둬요. 카드 등록 · 크레딧 충전은 하지 않아요(크레딧이 0 이라 한도와 상관없이 돈은 안 나가요). 만료되면 Actions 요약에 `멈춤: 401` 이 뜨고 템플릿 문장만 나가요 — 새 키로 Secret 만 바꿔요 |
 | `DART_API_KEY` | 한국 공시(DART) 키 | ① opendart.fss.or.kr → **회원가입**(이메일 인증) ② **인증키 신청/관리 → 인증키 신청**, 사용 용도는 개인 · 학습으로 ③ 승인되면 **오픈API 이용현황**에 40자리 키가 보여요 |
 
 넣는 곳
