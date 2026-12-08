@@ -86,13 +86,23 @@ try {
   const second = codes[1] || '';
   // 3차 폰 성능: index.html 머리 스크립트가 처음 방문에 미리 받는 기본 종목·환율 파일이 목록 첫 종목과 같은지(어긋나면 미리받기가 헛돈다)
   const html = await (await fetch(BASE)).text();
-  const pre = html.match(/files=\['([^']+)','([^']+)'\]/);
+  const pre = html.match(/files=\['([^']+)','([^']+)','([^']+)'\]/);
   const t0 = index.tickers[0];
-  check('미리받기 기본 = 목록 첫 종목', !!pre && pre[1] === t0.file && pre[2] === ((index.fx || {})[t0.currency] || ''), pre ? `${pre[1]} · ${pre[2]}` : '머리 스크립트에 기본 파일 없음');
+  check('미리받기 기본 = 목록 첫 종목', !!pre && pre[1] === t0.file && pre[2] === ((index.fx || {})[t0.currency] || '') && pre[3] === `brief/${t0.file}`, pre ? `${pre[1]} · ${pre[2]} · ${pre[3]}` : '머리 스크립트에 기본 파일 없음');
   check('종목 목록', codes.length > 0, `${codes.length}개`);
 
   await send('Page.navigate', { url: `${BASE}?q=${encodeURIComponent(first)}${second ? `&compare=${encodeURIComponent(second)}` : ''}` });
   check(`첫 종목 로드(${first})`, await waitFor(LOADED, 25000));
+  // AI 브리핑 카드: 브리핑 파일에 문장이나 일정이 있고 날짜가 가격 마지막 날과 같을 때만 보인다(느린 첫 로드로 미뤘으면 data-deferred).
+  // 카드 글꼴은 시스템 글꼴, 첫 로드의 레이아웃 이동 합은 0.01 이하
+  const bf = await fetch(`${BASE}data/brief/${t0.file}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const lastISO = new Date(t0.last * 86400000).toISOString().slice(0, 10);
+  const want = !!bf && bf.date === lastISO && ((bf.sentences || []).length > 0 || (bf.events || []).length > 0);
+  const card = await ev(`(() => { const b = document.getElementById('brief'); return { shown: !b.hidden, deferred: b.dataset.deferred === '1', font: getComputedStyle(b).fontFamily, links: [...b.querySelectorAll('a')].every((a) => a.protocol === 'https:' && a.rel.includes('noopener')) }; })()`);
+  check('브리핑 카드 보임/숨김', !!card && card.links && (card.shown ? want : !want || card.deferred), JSON.stringify({ want, ...(card || {}) }));
+  check('브리핑 카드 글꼴 = 시스템 글꼴', !!card && /^system-ui/.test(card.font), card && card.font);
+  const cls = await ev(`new Promise((r) => { let s = 0; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) s += e.value; }).observe({ type: 'layout-shift', buffered: true }); } catch {} setTimeout(() => r(Math.round(s * 10000) / 10000), 300); })`);
+  check('첫 로드 레이아웃 이동 합 ≤ 0.01', typeof cls === 'number' && cls <= 0.01, String(cls));
   // 3차 폰 성능: 첫 그림을 드러낸 때 결론 줄의 글꼴 조각이 이미 로드돼 있어야 한다(fontsSettled). 글꼴 CSS 가 막힌 환경이면 거짓이 될 수 있다
   check('결론 줄 글꼴 로드 뒤 공개', (await ev(`document.fonts.check('500 16px "Noto Sans KR"', document.getElementById('verdict-text').textContent) && document.fonts.check('400 16px "Geist"', '0123456789%')`)) === true);
   // 글꼴은 같은 origin 의 부분집합 2파일(scripts/build_fonts.py)에서 온다 — Google Fonts 요청이 없어야 한다

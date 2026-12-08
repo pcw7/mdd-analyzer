@@ -42,6 +42,7 @@
   --sidebar-width: 248px;
 
   --font: "Geist", "Noto Sans KR", system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; /* 한글 시스템 글꼴을 이름으로: 웹 글꼴 전·부분집합 밖 글자를 글자마다 대체 글꼴 찾기 없이 그린다(3차 폰 성능) */
+  --font-sys: system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; /* 브리핑 카드: LLM · 공시 문장에는 부분집합 글꼴(사이트 글자만)에 없는 글자가 섞여 시스템 글꼴로 */
   --fs-title: 24px;
   --fs-section: 16px;
   --fs-lead: 32px;
@@ -222,6 +223,25 @@ button, input { font: inherit; color: inherit; }
 .stamp > span:not(:empty) + span:not(:empty)::before { content: " · "; }
 
 /* 3차 6단계 CLS: 칩 줄과 조건 줄을 항상 두 줄로 두고 각 줄 높이를 예약한다 — 칩 8개가 들어오며 줄바꿈되어(34 → 78px) 아래가 밀리던 것 */
+/* AI 브리핑 "오늘 볼 것": 히어로와 같은 면 · 선. 머리 13px 회색, 문장 15px(폰 14px), 일정 · 출처 13px. 글꼴은 시스템 글꼴(--font-sys) */
+.brief { word-break: keep-all; overflow-wrap: anywhere; margin-bottom: var(--space-4); padding: var(--space-4) var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); font-family: var(--font-sys); }
+.brief-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-2); margin-bottom: 6px; color: var(--muted); font-size: 13px; line-height: 18px; font-weight: 600; }
+.brief-day { color: var(--faint); font-weight: 400; }
+.brief-head .chip { height: 18px; padding: 0 6px; font-size: 11px; }
+.brief-lines { margin: 0; padding: 0; list-style: none; }
+.brief-lines li { color: var(--text); font-size: 15px; line-height: 22px; }
+.brief-lines li + li { margin-top: var(--space-1); }
+.brief-events, .brief-src { margin-top: var(--space-2); color: var(--muted); font-size: 13px; line-height: 18px; }
+.brief-label { margin-right: var(--space-2); color: var(--faint); }
+.brief-event + .brief-event::before { content: " · "; color: var(--faint); }
+.brief-date { margin-right: var(--space-1); font-variant-numeric: tabular-nums; }
+.brief a { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.brief a:hover { text-decoration-color: currentColor; }
+@media (max-width: 860px) { .brief { padding: var(--space-3) var(--space-4); } .brief-lines li { font-size: 14px; line-height: 20px; } }
+
+/* 첫 공개 전(body.pre)에는 조회 조건 줄을 숨겨 둔다(자리는 그대로). 첫 그림에 브리핑 카드가 들어오면 이미 보이던 이 줄이 카드만큼 밀려
+   레이아웃 이동으로 잡힌다(데스크톱 0.0101). 공개 전에는 기간 칩도 비어 있어 보여 줄 것이 없다 */
+body.pre .filters { visibility: hidden; }
 .filters { --control-height: 36px; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2) var(--space-3); margin-bottom: 16px; }
 .filters-main { min-height: 34px; }
 .filters-side { min-height: var(--control-height); }

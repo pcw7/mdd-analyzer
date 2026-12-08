@@ -323,9 +323,26 @@
   async function getPricesAndFx(query) {
     const entry = MODE === 'static' ? findEntry(query) : null;
     const early = entry ? getFx(entry.currency) : null;
+    const pendingBrief = getBrief(entry);
     const raw = await getPrices(query);
     const fx = early && entry.currency === raw.currency ? await early : await getFx(raw.currency);
-    return { raw, fx };
+    return { raw, fx, brief: await briefFor(raw, pendingBrief) };
+  }
+
+  // AI 브리핑(정적 모드만): 가격 파일과 같은 이름의 data/brief/<파일>. 없거나 깨지면 null — 카드만 안 보이고 나머지는 그대로.
+  // 가격과 같이 보내고(머리 스크립트가 미리 받는다) 가격이 온 뒤로는 1.5초까지만 기다린다. 날짜가 가격 마지막 날과 다르면 버린다
+  const BRIEF_WAIT = 1500;
+  function getBrief(entry) {
+    if (MODE !== 'static' || !entry) return Promise.resolve(null);
+    return cached(`b:${entry.file}`, () => getJSON(`data/brief/${entry.file}`, { retries: 0, timeoutMs: 5000 })).catch(() => null);
+  }
+  async function briefFor(raw, pending) {
+    let timer = 0;
+    const late = new Promise((r) => { timer = setTimeout(r, BRIEF_WAIT, null); });
+    const brief = await Promise.race([pending, late]);
+    clearTimeout(timer);
+    const last = raw && raw.d && raw.d.length ? MDD.dayToISO(raw.d[raw.d.length - 1]) : '';
+    return brief && typeof brief === 'object' && brief.date === last ? brief : null;
   }
 
   async function loadCatalog() {
@@ -351,7 +368,7 @@
       const fx = state.catalog.fx || {};
       const map = {};
       for (const e of state.catalog.tickers) {
-        const files = [e.file, fx[e.currency] || null];
+        const files = [e.file, fx[e.currency] || null, `brief/${e.file}`];
         for (const k of [e.code, e.symbol, e.label, e.name]) if (k) map[norm(k)] = files;
       }
       const list = entries();
@@ -399,8 +416,9 @@
     $('result').setAttribute('aria-busy', 'true');
     let deferredDone = false;
     try {
-      const { raw, fx } = await getPricesAndFx(q);
+      const { raw, fx, brief } = await getPricesAndFx(q);
       if (my !== state.req) return false;
+      const skelFirst = !!skel.shownAt; // 데이터보다 스켈레톤이 먼저 떠 있었다(느린 망) — 첫 그림의 카드 자리가 예약돼 있지 않다
       await skelHold();
       if (my !== state.req) return false;
 
@@ -419,7 +437,7 @@
         const done = () => { document.body.classList.remove('loading', 'vt'); $('result').removeAttribute('aria-busy'); };
         document.body.classList.add('vt');
         let t;
-        const paint = () => { cancelDraw(); drawing = true; try { render(); } finally { drawing = false; } };
+        const paint = () => { cancelDraw(); drawing = true; try { renderBrief(brief); render(); } finally { drawing = false; } };
         try {
           t = document.startViewTransition(() => { paint(); done(); });
         } catch { paint(); playDraw(); return true; }
@@ -429,8 +447,13 @@
         t.finished.then(playDraw, playDraw);
       } else {
         if (!hadPrev) {
+          // 브리핑 카드는 시스템 글꼴이라 글꼴을 기다리지 않고 지금 넣는다 — 글꼴을 기다리며 스켈레톤이 뜨면 카드 자리까지 같이 잡혀
+          // 공개 때 아래가 밀리지 않는다. 스켈레톤이 데이터보다 먼저 떠 있었다면 이번 첫 그림에서는 카드를 뺀다(다음 종목부터 보여요)
+          renderBrief(skelFirst ? null : brief, skelFirst && !!brief);
           await fontsSettled(); // 첫 그림은 글꼴이 온 뒤에 한 번만 그린다(시스템 글꼴로 그렸다 바꾸면 줄이 밀리고 전부 다시 레이아웃)
           if (my !== state.req) return false;
+        } else {
+          renderBrief(brief);
         }
         cancelDraw();
         drawing = true;
@@ -440,6 +463,7 @@
         playDraw();
         if (!hadPrev) { // 글꼴까지 왔으니 드러낸다: 스켈레톤을 걷고 카드 등장 시작. Chart.js 와 서비스 워커는 이제부터
           skelClear(false); startIntro();
+          document.body.classList.remove('pre');
           performance.mark('mdd:reveal');
           chartHold = false;
           if (chartPending) ensureChartJs();
@@ -452,11 +476,12 @@
       if (my !== state.req) return false;
       state.raw = null;
       state.viewsKey = '';
+      renderBrief(null);
       showFailure('불러오지 못했어요');
       setStatus(err.message, 'error', err.retryable ? () => load(q) : null);
       return false;
     } finally {
-      if (my === state.req) skelClear(false);
+      if (my === state.req) { skelClear(false); document.body.classList.remove('pre'); }
       if (introPending) { introPending = false; startIntro(); }
       if (my === state.req && !deferredDone) {
         document.body.classList.remove('loading');
@@ -813,6 +838,48 @@
   // 히어로 띠: 큰 하락률 · 상태 칩 · 배경 틴트 · 최근 1년 스파크라인
   // 상태 판정(우선순위 순, 칩 최대 2개): 저점매수(dd <= buy.level/100) → 기준N 아래(통과한 가장 깊은 기준 t.level)
   // → 회복 중(현재 에피소드 저점 대비 상승률 > 0, dd < 0) → 고점(dd == 0)
+  // AI 브리핑 카드 "오늘 볼 것". 문장(최대 3) · 7일 안의 공식 일정 · 출처 링크. 문장도 일정도 없으면 숨긴다.
+  // 글은 textContent 로만 넣고(el), 링크는 https 이면서 아래 공식 사이트일 때만 단다 — 브리핑 파일은 LLM · 공시 제목을 거친 글이라 그대로 믿지 않는다
+  const BRIEF_HOSTS = new Set(['www.sec.gov', 'dart.fss.or.kr', 'www.federalreserve.gov', 'www.bok.or.kr', 'www.bls.gov']);
+  function briefLink(url) {
+    try {
+      const u = new URL(String(url));
+      return u.protocol === 'https:' && BRIEF_HOSTS.has(u.hostname) ? u.href : null;
+    } catch { return null; }
+  }
+  const textOf = (v) => (typeof v === 'string' ? v.trim() : '');
+  function renderBrief(brief, deferred = false) {
+    const box = $('brief');
+    if (deferred) box.dataset.deferred = '1'; else delete box.dataset.deferred;
+    const lines = (brief && Array.isArray(brief.sentences) ? brief.sentences : []).map((x) => textOf(x && x.text)).filter(Boolean).slice(0, 3);
+    const events = (brief && Array.isArray(brief.events) ? brief.events : [])
+      .filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && textOf(e.title)).slice(0, 4);
+    if (!lines.length && !events.length) {
+      box.hidden = true;
+      box.replaceChildren();
+      return;
+    }
+    const link = (href, text) => (href ? el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text) : el('span', {}, text));
+    const kids = [el('h2', { class: 'brief-head' }, '오늘 볼 것',
+      el('span', { class: 'brief-day' }, `${brief.date.replaceAll('-', '.')} 종가 기준`),
+      brief.status === 'ok' ? el('span', { class: 'chip' }, 'AI 정리') : null)];
+    if (lines.length) kids.push(el('ul', { class: 'brief-lines' }, lines.map((t) => el('li', {}, t))));
+    if (events.length) {
+      kids.push(el('p', { class: 'brief-events' }, el('span', { class: 'brief-label' }, '일정'),
+        events.map((e) => el('span', { class: 'brief-event' },
+          el('span', { class: 'brief-date' }, `${Number(e.date.slice(5, 7))}월 ${Number(e.date.slice(8, 10))}일`),
+          link(briefLink(e.url), textOf(e.title))))));
+    }
+    const sources = (Array.isArray(brief.sources) ? brief.sources : [])
+      .map((x) => x && { href: briefLink(x.url), title: textOf(x.title) }).filter((x) => x && x.href && x.title).slice(0, 4);
+    if (sources.length) {
+      kids.push(el('p', { class: 'brief-src' }, el('span', { class: 'brief-label' }, '출처'),
+        sources.map((x) => el('span', { class: 'brief-event' }, link(x.href, x.title)))));
+    }
+    box.replaceChildren(...kids);
+    box.hidden = false;
+  }
+
   function renderHero(view, cur, thresholds, buy) {
     const s = view.summary;
     const dd = s.current_dd;
@@ -3263,6 +3330,7 @@
       await loadCatalog();
     } catch (err) {
       skelClear(true);
+      document.body.classList.remove('pre');
       $('watchlist').replaceChildren();
       $('name').textContent = 'MDD 분석기';
       setStatus(err.message, 'error', err.retryable ? () => start(p) : null);
