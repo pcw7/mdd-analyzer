@@ -120,3 +120,10 @@ test('corpName: 응답의 회사 이름이 다르면 공시를 쓰지 않고 err
   const right = await run(fx('list_ok.json'), { corpName: '(주) 삼성 전자' });
   assert.equal(right.status, 'ok');
 });
+
+test('조회공시: 답변(부인 · 미확정)을 요구보다 먼저, 끝 공백은 무시', () => {
+  assert.equal(labelOf('조회공시요구(풍문또는보도)에대한답변(부인)               '), '풍문 부인 답변');
+  assert.equal(labelOf('조회공시요구(풍문또는보도)에대한답변(미확정)'), '풍문 답변(미확정)');
+  assert.equal(labelOf('조회공시요구(풍문또는보도)'), '거래소 조회 요구');
+  assert.equal(labelOf('임원ㆍ주요주주특정증권등소유상황보고서'), null);
+});
