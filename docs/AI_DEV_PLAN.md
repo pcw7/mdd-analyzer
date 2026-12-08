@@ -21,7 +21,6 @@
 | `calendar/2026.json`·`calendar/2027.json` (새) | 공식 일정. 손으로 관리해요. `site/data/`는 gitignore라서 `tickers.json`처럼 저장소 맨 위에 둬요 |
 | `tickers.json` | 개별 종목에 `"cik"`(SEC)·`"dart"`(DART corp_code)를 더해요 |
 | `site/index.html`·`app.js`·`style.css` | 카드 자리, 받기, 그리기 |
-| `scripts/alerts.js` | 알림 종목 줄 밑에 브리핑 첫 문장, 메시지 머리에 일정 한 줄 |
 | `.github/workflows/deploy.yml` | "가격 데이터 만들기" 다음에 "브리핑 만들기" |
 | `tests/brief.test.js`·`tests/fixtures/brief/` (새) | 실제 API를 부르지 않는 테스트 |
 | `.env.example` (있음, 커밋) | 키와 설정 변수의 이름과 설명. 값은 비어 있어요 |
@@ -101,13 +100,9 @@
 - [ ] `docs/OPERATIONS.md`에 "해마다 12월에 다음 해 일정 파일 채우기"를 적어요. 다음 해 파일이 없으면 브리핑 단계가 Actions 요약에 경고를 남겨요.
 - [ ] 테스트: 7일 경계, 해 넘김(12월 말에 1월 일정).
 
-### 5단계 — 텔레그램 (S)
+### 5단계 — 텔레그램 (뺌, 2026-12-08)
 
-- [ ] `formatMessage`: 알림이 가는 종목 줄 밑에 그 종목 브리핑의 첫 문장(`status: ok`일 때만), 메시지 머리에 이번 주 일정 한 줄(한 번만).
-- [ ] 브리핑만으로는 메시지를 보내지 않아요. 매일 오는 알림이 되지 않게요.
-- [ ] 긴 메시지는 `chunkMessage`가 이미 나눠 보내요.
-- [ ] 테스트: `tests/alerts.test.js`에 브리핑 있음·없음·template.
-- 지금은 텔레그램 Secrets가 없어 알림이 꺼져 있어요. 켜면 바로 붙어요.
+텔레그램 알림을 쓰지 않아서 뺐어요. 알림을 켜게 되면 그때 "알림 종목 줄 밑에 브리핑 첫 문장, 메시지 머리에 일정 한 줄"을 더해요.
 
 ### 6단계 — SEC 공시와 실적 (`SEC_USER_AGENT`, M)
 
@@ -152,12 +147,12 @@
 | 2 | 배포에 끼우기 | 없음 |
 | 3 | 화면 카드 | 없음 |
 | 4 | 공식 일정 | 없음 |
-| 5 | 텔레그램 | 없음(보내려면 텔레그램 Secrets) |
+| 5 | 텔레그램 | 뺌 |
 | 6 | SEC | `SEC_USER_AGENT` |
 | 7 | LLM | `OPENROUTER_API_KEY` |
 | 8 | DART | `DART_API_KEY` |
 
-1~5단계는 지금 바로 할 수 있어요. 그 사이에 키를 준비하면 6~8단계가 막히지 않아요.
+1~4단계는 지금 바로 할 수 있어요. 그 사이에 키를 준비하면 6~8단계가 막히지 않아요.
 
 ## 5. 결과
 
