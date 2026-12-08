@@ -1,0 +1,22 @@
+{
+ "_note": "날짜는 한국 날짜예요. 미국 연준 금리 결정은 미국 오후 2시(한국 다음 날 새벽 3~4시)라 미국 날짜에 하루를 더했고, 미국 소비자물가는 미국 오전 8시 30분(한국 같은 날 밤 9시 30분~10시 30분)이라 그대로예요. scripts/brief.js 가 오늘부터 7일 안의 일정을 모든 종목 브리핑에 붙여요. 채우는 법은 docs/OPERATIONS.md \"공식 일정 채우기\".",
+ "_sources": {
+  "fomc": "연준 2026 일정 12월 8-9일 → 한국 12월 10일",
+  "cpi": "BLS 2026년 11월분 12월 10일",
+  "bok": "2026년 금통위는 11월 26일이 마지막(12월 없음)"
+ },
+ "events": [
+  {
+   "date": "2026-12-10",
+   "kind": "fomc",
+   "title": "미국 금리 결정 발표(새벽)",
+   "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "date": "2026-12-10",
+   "kind": "cpi",
+   "title": "미국 11월 소비자물가 발표(밤)",
+   "url": "https://www.bls.gov/schedule/news_release/cpi.htm"
+  }
+ ]
+}

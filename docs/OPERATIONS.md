@@ -38,6 +38,19 @@
 - OpenRouter 에서 "No endpoints found matching your data policy" 가 나오면 **Settings → Privacy** 에서 무료 모델 사용을 켜요.
 - 무료 한도(OpenRouter 하루 50번)를 다 쓰면 그날은 템플릿 문장만 나가요. 끄고 싶으면 Variables 에 `BRIEF_LLM` = `off`.
 
+## 공식 일정 채우기 (해마다 12월)
+
+브리핑 카드의 "일정" 줄은 저장소 `calendar/<해>.json` 에서 와요. `scripts/brief.js` 가 오늘부터 7일 안의 일정을 모든 종목에 붙여요.
+해마다 12월 첫 주에 다음 해 파일을 만들어요 — 12월에 다음 해 파일이 없으면 배포 요약(Actions)에 경고가 떠요.
+
+- 날짜는 **한국 날짜**예요. 연준 금리 결정은 미국 오후 2시라 회의 둘째 날에 하루를 더하고, 미국 소비자물가 · 한국은행은 그대로 써요.
+- 원문: [연준 회의 일정](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) ·
+  [BLS 소비자물가 발표 일정](https://www.bls.gov/schedule/news_release/cpi.htm) ·
+  [한국은행 통화정책방향 결정회의 일정](https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?menuNo=200755)
+- 한 줄 모양: `{"date": "2027-01-14", "kind": "bok", "title": "한국은행 기준금리 결정", "url": "<위 원문 주소>"}`.
+  `kind` 는 `fomc` · `cpi` · `bok`, `url` 은 https 이면서 위 세 사이트여야 해요. 틀린 줄은 빠지고 경고가 떠요(`node --test` 도 잡아요).
+- 지금 비어 있는 곳: 2027 한국은행은 1월 14일만 넣었어요(한국은행 표가 아직 비어 있어요). 표가 올라오면 나머지를 채워요.
+
 ## 텔레그램 알림 받기
 
 종목이 기준1~3이나 저점매수 구간 아래로 **새로** 내려온 날, 배포가 끝날 때 텔레그램으로 알려 줘요.

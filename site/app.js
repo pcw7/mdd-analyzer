@@ -866,8 +866,9 @@
     if (lines.length) kids.push(el('ul', { class: 'brief-lines' }, lines.map((t) => el('li', {}, t))));
     if (events.length) {
       kids.push(el('p', { class: 'brief-events' }, el('span', { class: 'brief-label' }, '일정'),
-        events.map((e) => el('span', { class: 'brief-event' },
-          el('span', { class: 'brief-date' }, `${Number(e.date.slice(5, 7))}월 ${Number(e.date.slice(8, 10))}일`),
+        events.map((e, i) => el('span', { class: 'brief-event' },
+          i && events[i - 1].date === e.date ? null // 같은 날이면 날짜는 한 번만
+            : el('span', { class: 'brief-date' }, `${Number(e.date.slice(5, 7))}월 ${Number(e.date.slice(8, 10))}일`),
           link(briefLink(e.url), textOf(e.title))))));
     }
     const sources = (Array.isArray(brief.sources) ? brief.sources : [])

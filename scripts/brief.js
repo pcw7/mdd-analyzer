@@ -8,6 +8,9 @@
  * 2단계: LLM 이 켜져 있으면(키가 있고 BRIEF_LLM 이 off 가 아님) 지난 배포의 브리핑을 받아, 사실 지문(facts_hash)이 같은
  * LLM 문장은 다시 부르지 않고 그대로 쓴다. 날짜가 아니라 지문으로 판정해서, 7시 실행이 지난 데이터로 만든 문장이 10시 갱신 뒤에 남지 않는다.
  *
+ * 4단계: 저장소의 calendar/<해>.json(연준 금리 결정 · 미국 소비자물가 · 한국은행 기준금리, 한국 날짜)에서 오늘부터 7일 안의 일정을
+ * 모든 종목 브리핑의 events 에 붙인다. 일정만 있는 날은 화면 카드에 일정 줄만 뜬다. 12월에 다음 해 파일이 없으면 경고한다.
+ *
  *   node scripts/brief.js [--data site/data] [--out <data>/brief]
  *   내 PC: node --env-file-if-exists=.env scripts/brief.js
  */
@@ -58,6 +61,62 @@ async function fetchPrevious(files, { siteUrl = SITE_URL, fetchImpl = fetch, tim
 }
 
 // 가격 데이터 한 종목에서 오늘의 사실을 뽑는다
+// ---------- 공식 일정(calendar/<해>.json) ----------
+const CAL_DIR = path.join(__dirname, '..', 'calendar');
+const EVENT_DAYS = 7;                 // 오늘 포함 7일(오늘 ~ 6일 뒤)
+const EVENT_KINDS = new Set(['fomc', 'cpi', 'bok']);
+const KIND_RANK = { fomc: 0, bok: 1, cpi: 2 }; // 같은 날이면 한국 시각 순: 연준(새벽) → 한국은행(낮) → 미국 물가(밤)
+const LINK_HOSTS = new Set(['www.sec.gov', 'dart.fss.or.kr', 'www.federalreserve.gov', 'www.bok.or.kr', 'www.bls.gov']); // site/app.js BRIEF_HOSTS 와 같게
+const KST_MS = 9 * 3600 * 1000;
+const kstISO = (d) => new Date(d.getTime() + KST_MS).toISOString().slice(0, 10);
+
+function linkOk(url) {
+  try {
+    const u = new URL(String(url));
+    return u.protocol === 'https:' && LINK_HOSTS.has(u.hostname);
+  } catch { return false; }
+}
+
+function validEvent(e) {
+  return !!e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && !Number.isNaN(Date.parse(e.date)) && EVENT_KINDS.has(e.kind)
+    && typeof e.title === 'string' && !!e.title.trim() && linkOk(e.url);
+}
+
+// 올해와 다음 해 파일을 읽는다. 다음 해 파일은 12월에만 필요하다(7일 창이 해를 넘김) — 그 전에는 없어도 조용히 넘어간다
+function loadCalendar(now = new Date(), dir = CAL_DIR) {
+  const today = kstISO(now);
+  const year = Number(today.slice(0, 4));
+  const events = [];
+  const warnings = [];
+  for (const y of [year, year + 1]) {
+    const name = `calendar/${y}.json`;
+    let doc;
+    try {
+      doc = JSON.parse(fs.readFileSync(path.join(dir, `${y}.json`), 'utf8'));
+    } catch (err) {
+      if (err.code !== 'ENOENT') warnings.push(`${name} 을 읽지 못했어요: ${err.message}`);
+      else if (y === year || today.slice(5, 7) === '12') warnings.push(`${name} 이 없어요 — 공식 일정을 채워 주세요(docs/OPERATIONS.md "공식 일정 채우기")`);
+      continue;
+    }
+    for (const e of Array.isArray(doc.events) ? doc.events : []) {
+      if (validEvent(e)) events.push({ date: e.date, kind: e.kind, title: e.title.trim(), url: e.url });
+      else warnings.push(`${name}: 형식이 틀린 일정을 뺐어요 — ${JSON.stringify(e).slice(0, 80)}`);
+    }
+  }
+  return { events, warnings };
+}
+
+// 오늘(한국 날짜)부터 days 일 안의 일정, 날짜 · 시각 순. 같은 날 같은 종류는 하나만
+function upcomingEvents(events, now = new Date(), days = EVENT_DAYS) {
+  const from = kstISO(now);
+  const to = kstISO(new Date(now.getTime() + (days - 1) * 86400000));
+  const seen = new Set();
+  return events
+    .filter((e) => e.date >= from && e.date <= to)
+    .filter((e) => { const k = `${e.date}|${e.kind}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : KIND_RANK[a.kind] - KIND_RANK[b.kind]));
+}
+
 function priceFacts(raw) {
   const { days, close } = MDD.analyze(raw.d, raw.close).series;
   const n = close.length;
@@ -225,13 +284,18 @@ async function main(argv = process.argv.slice(2), env = process.env) {
   const previous = llm
     ? await fetchPrevious((index.tickers || []).map((e) => e.file), { siteUrl: envOf('SITE_URL', env) || SITE_URL })
     : null;
-  const stats = writeAll(dataDir, outDir, { previous, llm });
+  const now = new Date();
+  const cal = loadCalendar(now, envOf('BRIEF_CALENDAR_DIR', env) || CAL_DIR);
+  for (const w of cal.warnings) console.log(envOf('GITHUB_ACTIONS', env) ? `::warning::${w}` : `경고: ${w}`);
+  const events = upcomingEvents(cal.events, now);
+  const stats = writeAll(dataDir, outDir, { previous, llm, events, now });
   console.log(`브리핑 ${stats.files}개 저장 — LLM ${stats.ok}(재사용 ${stats.reused}) · 템플릿 ${stats.template} · 건너뜀 ${stats.skipped}`
-    + ` · 실패 ${stats.failed} · 버린 문장 ${stats.dropped}${llm ? '' : ' · LLM 꺼짐'}`);
+    + ` · 실패 ${stats.failed} · 버린 문장 ${stats.dropped} · 일정 ${events.length}${llm ? '' : ' · LLM 꺼짐'}`);
   const summary = envOf('GITHUB_STEP_SUMMARY', env);
   if (summary) {
-    const md = ['### AI 브리핑', '', '| LLM | 재사용 | 템플릿 | 건너뜀 | 실패 | 버린 문장 | 파일 |', '|---|---|---|---|---|---|---|',
-      `| ${llm ? stats.ok : '꺼짐'} | ${stats.reused} | ${stats.template} | ${stats.skipped} | ${stats.failed} | ${stats.dropped} | ${stats.files} |`, ''].join('\n');
+    const md = ['### AI 브리핑', '', '| LLM | 재사용 | 템플릿 | 건너뜀 | 실패 | 버린 문장 | 일정 | 파일 |', '|---|---|---|---|---|---|---|---|',
+      `| ${llm ? stats.ok : '꺼짐'} | ${stats.reused} | ${stats.template} | ${stats.skipped} | ${stats.failed} | ${stats.dropped} | ${events.length} | ${stats.files} |`, '',
+      ...cal.warnings.map((w) => `- ⚠ ${w}`), ''].join('\n');
     try { fs.appendFileSync(summary, md); } catch { /* 요약은 없어도 된다 */ }
   }
   return 0;
@@ -240,6 +304,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
 module.exports = {
   priceFacts, TEMPLATES, fill, validateSentence, factsHash, buildBrief, writeAll, main,
   envOf, llmEnabled, reusable, fetchPrevious,
+  loadCalendar, upcomingEvents, validEvent, linkOk, kstISO, LINK_HOSTS, CAL_DIR,
 };
 
 if (require.main === module) main().then((code) => process.exit(code));

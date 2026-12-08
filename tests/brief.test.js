@@ -215,3 +215,62 @@ test('fetchPrevious: 받은 것은 JSON, 404 · 오류는 null, 주소는 data/b
   assert.deepEqual(out, { 'A.json': { facts_hash: 'x' }, 'B.json': null, 'C.json': null });
   assert.ok(seen.includes('https://example.org/site/data/brief/A.json'));
 });
+
+// ---------- 4단계: 공식 일정 ----------
+const FED = 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm';
+const BLS = 'https://www.bls.gov/schedule/news_release/cpi.htm';
+const ev = (date, kind = 'fomc', url = kind === 'cpi' ? BLS : FED) => ({ date, kind, title: `${kind} 일정`, url });
+
+test('upcomingEvents: 오늘(한국 날짜)부터 6일 뒤까지, 어제와 7일 뒤는 빼고, 같은 날은 새벽 → 밤 순', () => {
+  const now = new Date('2026-12-07T16:00:00Z'); // 한국 12월 8일 새벽 1시 — UTC 로는 아직 7일
+  const all = [ev('2026-12-07'), ev('2026-12-08', 'cpi'), ev('2026-12-08', 'fomc'), ev('2026-12-14', 'cpi'), ev('2026-12-15')];
+  const got = brief.upcomingEvents(all, now).map((e) => `${e.date} ${e.kind}`);
+  assert.deepEqual(got, ['2026-12-08 fomc', '2026-12-08 cpi', '2026-12-14 cpi']);
+  assert.deepEqual(brief.upcomingEvents([ev('2026-12-08'), ev('2026-12-08')], now).length, 1); // 같은 날 같은 종류는 하나
+});
+
+test('loadCalendar: 12월에는 다음 해 파일까지 읽어 해를 넘긴다, 없으면 경고', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdd-cal-'));
+  try {
+    fs.writeFileSync(path.join(dir, '2026.json'), JSON.stringify({ events: [ev('2026-12-30'), { ...ev('2026-12-31'), url: 'http://www.federalreserve.gov/' }, { ...ev('2026-12-31'), kind: 'gdp' }] }));
+    const dec = new Date('2026-12-29T00:00:00Z');
+    let cal = brief.loadCalendar(dec, dir);
+    assert.deepEqual(cal.events.map((e) => e.date), ['2026-12-30']); // http · 모르는 종류는 빠진다
+    assert.equal(cal.warnings.filter((w) => /형식이 틀린/.test(w)).length, 2);
+    assert.ok(cal.warnings.some((w) => /calendar\/2027\.json 이 없어요/.test(w)));
+
+    fs.writeFileSync(path.join(dir, '2027.json'), JSON.stringify({ events: [ev('2027-01-02', 'cpi')] }));
+    cal = brief.loadCalendar(dec, dir);
+    assert.deepEqual(brief.upcomingEvents(cal.events, dec).map((e) => e.date), ['2026-12-30', '2027-01-02']);
+
+    const june = brief.loadCalendar(new Date('2026-06-01T00:00:00Z'), dir); // 12월 전에는 다음 해 파일이 없어도 조용히
+    fs.rmSync(path.join(dir, '2027.json'));
+    assert.ok(!brief.loadCalendar(new Date('2026-06-01T00:00:00Z'), dir).warnings.some((w) => /2027/.test(w)));
+    assert.ok(june.events.length >= 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('저장소 calendar/*.json: 모든 일정이 형식에 맞고, 링크 주소는 화면(app.js)도 허용한다', () => {
+  const files = fs.readdirSync(brief.CAL_DIR).filter((f) => /^\d{4}\.json$/.test(f));
+  assert.ok(files.length >= 1);
+  const app = fs.readFileSync(path.join(__dirname, '..', 'site', 'app.js'), 'utf8');
+  for (const host of brief.LINK_HOSTS) assert.ok(app.includes(`'${host}'`), `app.js BRIEF_HOSTS 에 ${host} 없음`);
+  for (const f of files) {
+    const doc = JSON.parse(fs.readFileSync(path.join(brief.CAL_DIR, f), 'utf8'));
+    for (const e of doc.events) {
+      assert.ok(brief.validEvent(e), `${f}: ${JSON.stringify(e)}`);
+      assert.equal(e.date.slice(0, 4), f.slice(0, 4), `${f}: 다른 해 날짜 ${e.date}`);
+    }
+  }
+});
+
+test('buildBrief: 일정은 사실 지문(facts_hash)에 들지 않고, 조용한 날에도 붙는다', () => {
+  const quiet = series(300);
+  const a = brief.buildBrief({ code: 'X', file: 'X.json' }, quiet, { events: [] }).brief;
+  const b = brief.buildBrief({ code: 'X', file: 'X.json' }, quiet, { events: [ev('2026-12-10')] }).brief;
+  assert.equal(a.facts_hash, b.facts_hash);
+  assert.equal(b.status, 'skipped');
+  assert.equal(b.events.length, 1);
+});
