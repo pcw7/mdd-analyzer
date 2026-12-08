@@ -22,6 +22,22 @@
 배포에서는 저장소 **Settings → Secrets and variables → Actions** 에 넣어요. 키는 Secrets, 설정은 Variables 예요. 비어 있으면 그 기능만 건너뛰고, 돈이 드는 길은 없어요.
 내 PC 에서 돌릴 때는 `node --env-file-if-exists=.env scripts/alerts.js ...` 처럼 `.env` 를 읽게 해요.
 
+### AI 브리핑에 쓰는 세 가지 — 모두 무료
+
+| 이름 | 무엇 | 받는 법 |
+|---|---|---|
+| `SEC_USER_AGENT` | 미국 공시(SEC) 를 읽을 때 밝히는 내 이름과 연락처. 발급받는 키가 아니에요 | 가입 없이 직접 써요. `이름 이메일` 한 줄, 예: `MDD Analyzer hong@example.com`. 이메일은 실제로 받는 주소로 써요(SEC 가 문제 있을 때 연락하는 곳이에요) |
+| `OPENROUTER_API_KEY` | 문장을 다듬는 무료 LLM 키 | ① openrouter.ai 에서 Google · GitHub 로 로그인 ② 오른쪽 위 메뉴 **Keys** → **Create Key** ③ 이름만 넣고(한도 칸은 비워 둬요) 만들면 `sk-or-v1-…` 가 **한 번만** 보여요 — 바로 복사해 둬요. 카드 등록 · 크레딧 충전은 하지 않아요 |
+| `DART_API_KEY` | 한국 공시(DART) 키 | ① opendart.fss.or.kr → **회원가입**(이메일 인증) ② **인증키 신청/관리 → 인증키 신청**, 사용 용도는 개인 · 학습으로 ③ 승인되면 **오픈API 이용현황**에 40자리 키가 보여요 |
+
+넣는 곳
+
+- **배포**: GitHub 저장소 → **Settings → Secrets and variables → Actions → Secrets 탭 → New repository secret**. Name 칸에 위 이름을 그대로,
+  Secret 칸에 값을 붙여 넣어요. 다음 예약 실행(평일 아침 7시 17분 · 10시 17분)부터 쓰여요. 바로 보고 싶으면 **Actions → Deploy → Run workflow**.
+- **내 PC**: `.env` 의 같은 이름 뒤 `=` 다음에 따옴표 없이 붙여 넣어요.
+- OpenRouter 에서 "No endpoints found matching your data policy" 가 나오면 **Settings → Privacy** 에서 무료 모델 사용을 켜요.
+- 무료 한도(OpenRouter 하루 50번)를 다 쓰면 그날은 템플릿 문장만 나가요. 끄고 싶으면 Variables 에 `BRIEF_LLM` = `off`.
+
 ## 텔레그램 알림 받기
 
 종목이 기준1~3이나 저점매수 구간 아래로 **새로** 내려온 날, 배포가 끝날 때 텔레그램으로 알려 줘요.

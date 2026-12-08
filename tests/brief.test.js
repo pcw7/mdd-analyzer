@@ -157,11 +157,61 @@ test('writeAll: 가격 파일과 같은 이름으로 쓰고, 옛 파일을 지�
     console.error = () => {};
     let stats;
     try { stats = brief.writeAll(data, out); } finally { console.error = origErr; }
-    assert.deepEqual(stats, { template: 1, skipped: 1, failed: 1, dropped: 0, files: 2 });
+    assert.deepEqual(stats, { ok: 0, template: 1, skipped: 1, reused: 0, failed: 1, dropped: 0, files: 2 });
     assert.deepEqual(fs.readdirSync(out).sort(), ['005930.KS.json', 'GC_F.json']);
     assert.ok(!fs.existsSync(`${out}.tmp`));
     assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'GC_F.json'), 'utf8')).status, 'template');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ── 2단계: 재사용 · 환경 변수 ──
+
+test('envOf · llmEnabled: 빈 문자열은 없는 것, BRIEF_LLM=off 면 꺼짐', () => {
+  assert.equal(brief.envOf('X', { X: '' }), null);
+  assert.equal(brief.envOf('X', { X: '  ' }), null);
+  assert.equal(brief.envOf('X', { X: ' a ' }), 'a');
+  assert.equal(brief.llmEnabled({}), false);
+  assert.equal(brief.llmEnabled({ OPENROUTER_API_KEY: '' }), false);
+  assert.equal(brief.llmEnabled({ OPENROUTER_API_KEY: 'k' }), true);
+  assert.equal(brief.llmEnabled({ OPENROUTER_API_KEY: 'k', BRIEF_LLM: 'OFF' }), false);
+  assert.equal(brief.llmEnabled({ OPENROUTER_API_KEY: 'k', BRIEF_LLM: '' }), true);
+});
+
+test('reusable: LLM 이 켜져 있고, 지난 것이 LLM 문장이고, 사실 지문이 같을 때만', () => {
+  const prev = { status: 'ok', facts_hash: 'h', sentences: [{ text: '가', refs: [] }] };
+  assert.equal(brief.reusable(prev, 'h', true), true);
+  assert.equal(brief.reusable(prev, 'h', false), false); // LLM 을 끄면 템플릿으로
+  assert.equal(brief.reusable(prev, 'other', true), false); // 사실이 바뀌면 새로
+  assert.equal(brief.reusable({ ...prev, status: 'template' }, 'h', true), false); // 템플릿은 공짜라 매번 새로
+  assert.equal(brief.reusable({ ...prev, sentences: [] }, 'h', true), false);
+  assert.equal(brief.reusable(null, 'h', true), false);
+});
+
+test('buildBrief: 재사용이면 지난 문장을 그대로 두고 일정만 새로', () => {
+  const raw = { d: [], close: [], currency: 'USD' };
+  for (let i = 0; i < 300; i++) { raw.d.push(20000 + i); raw.close.push(100 + Math.sin(i / 3)); }
+  const fresh = brief.buildBrief({ currency: 'USD' }, raw).brief;
+  const prev = { ...fresh, status: 'ok', model: 'm:free', sentences: [{ text: '지난 문장', refs: [] }], events: [{ kind: 'old' }] };
+  const events = [{ date: '2026-12-10', kind: 'cpi', title: 'CPI', url: 'https://www.bls.gov/' }];
+  const r = brief.buildBrief({ currency: 'USD' }, raw, { previous: prev, llm: true, events });
+  assert.equal(r.reused, true);
+  assert.equal(r.brief.sentences[0].text, '지난 문장');
+  assert.deepEqual(r.brief.events, events);
+  const r2 = brief.buildBrief({ currency: 'USD' }, raw, { previous: prev, llm: false });
+  assert.notEqual(r2.reused, true);
+});
+
+test('fetchPrevious: 받은 것은 JSON, 404 · 오류는 null, 주소는 data/brief/<파일>', async () => {
+  const seen = [];
+  const fetchImpl = async (url) => {
+    seen.push(url);
+    if (url.endsWith('A.json')) return { ok: true, json: async () => ({ facts_hash: 'x' }) };
+    if (url.endsWith('B.json')) return { ok: false, json: async () => ({}) };
+    throw new Error('network');
+  };
+  const out = await brief.fetchPrevious(['A.json', 'B.json', 'C.json'], { siteUrl: 'https://example.org/site', fetchImpl });
+  assert.deepEqual(out, { 'A.json': { facts_hash: 'x' }, 'B.json': null, 'C.json': null });
+  assert.ok(seen.includes('https://example.org/site/data/brief/A.json'));
 });

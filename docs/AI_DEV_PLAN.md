@@ -60,24 +60,24 @@
 
 ### 1단계 — 사실과 템플릿 브리핑 (키 없음, M)
 
-- [ ] `scripts/brief.js`가 `site/data/index.json`과 가격 파일을 읽어 종목마다 가격 사실을 만들어요.
+- [x] `scripts/brief.js`가 `site/data/index.json`과 가격 파일을 읽어 종목마다 가격 사실을 만들어요.
   - 큰 움직임: 오늘 등락률이 최근 1년 일간 등락 표준편차의 2배를 넘을 때만. 종목마다 변동성이 달라 고정 %를 쓰지 않아요(TQQQ·비트코인도 같은 규칙).
   - 신고가: 마지막 날이 최고가면. `MDD.analyze` 요약의 `ath_day`로 판정해요.
   - 1년 신저가: 최근 1년 최저 종가면.
   - 고점 대비 하락률·기준 거리는 넣지 않아요.
-- [ ] 템플릿 문장: 사실 종류마다 고정 문장 하나, 숫자는 자리 표시로. 예: `오늘 {px.chg} 움직였어요. 최근 1년 하루 변동폭보다 두 배 넘게 큰 폭이에요.` 사실이 없으면 `status: "skipped"`.
-- [ ] 자리 표시 채우기와 검증기 1차: `{id}`를 `FMT.signedPct`·`FMT.money`·날짜 형식으로 채워요. 채우기 전 문장에 숫자가 있거나 없는 id를 가리키면 버려요. 템플릿도 같은 검증기를 지나요.
-- [ ] `facts_hash`: 문장에 쓰는 사실을 id 순으로 정렬해 sha256 앞 16자.
-- [ ] 테스트(`tests/brief.test.js`): 큰 움직임·신고가·신저가·조용한 날 판정, 템플릿, 자리 표시 밖 숫자, 없는 id, 해시가 순서에 안 흔들림.
+- [x] 템플릿 문장: 사실 종류마다 고정 문장 하나, 숫자는 자리 표시로. 예: `오늘 하루 {px.chg} 움직였어요. 지난 한 해 평소 하루 움직임의 {px.move_x}배예요.`(검증기가 숫자를 막아서 "1년" 대신 "한 해") 사실이 없으면 `status: "skipped"`.
+- [x] 자리 표시 채우기와 검증기 1차: `{id}`를 `FMT.signedPct`·`FMT.money`·날짜 형식으로 채워요. 채우기 전 문장에 숫자가 있거나 없는 id를 가리키면 버려요. 템플릿도 같은 검증기를 지나요.
+- [x] `facts_hash`: 문장에 쓰는 사실을 id 순으로 정렬해 sha256 앞 16자.
+- [x] 테스트(`tests/brief.test.js`): 큰 움직임·신고가·신저가·조용한 날 판정, 템플릿, 자리 표시 밖 숫자, 없는 id, 해시가 순서에 안 흔들림.
 - 확인: 로컬에서 `node scripts/brief.js` → `site/data/brief/`에 15파일.
 
 ### 2단계 — 배포에 끼우기 (S)
 
-- [ ] `deploy.yml`의 "가격 데이터 만들기" 다음, "헤드리스 스모크 테스트" 앞에 "브리핑 만들기"(`node scripts/brief.js`). `timeout-minutes: 4`, `continue-on-error: true`.
-- [ ] 이 단계의 `env`에 `SEC_USER_AGENT`·`OPENROUTER_API_KEY`·`DART_API_KEY`(secrets)와 `BRIEF_LLM`·`BRIEF_MODELS`(vars)를 넘겨요. 내 PC에서는 `node --env-file-if-exists=.env scripts/brief.js`.
-- [ ] 결과는 임시 폴더에 다 쓴 뒤 `site/data/brief/`로 한 번에 옮겨요. 중간에 끊기면 그 배포는 브리핑이 통째로 없고, 화면은 카드를 숨겨요.
-- [ ] 재사용: 라이브 사이트의 `data/brief/<file>.json`을 받아(`build_data.py`의 `fetch_live`처럼 `cache-control: no-cache`) `facts_hash`가 같으면 그대로 써요. 날짜로 판정하지 않아요. 7시 실행이 지난 데이터로 만든 브리핑이 10시 갱신 뒤에 남지 않게요.
-- [ ] Actions 요약(`$GITHUB_STEP_SUMMARY`)에 ok·template·skipped·재사용 개수와 버린 문장 수.
+- [x] `deploy.yml`의 "가격 데이터 만들기" 다음, "헤드리스 스모크 테스트" 앞에 "브리핑 만들기"(`node scripts/brief.js`). `timeout-minutes: 4`, `continue-on-error: true`.
+- [x] 이 단계의 `env`에 `SEC_USER_AGENT`·`OPENROUTER_API_KEY`·`DART_API_KEY`(secrets)와 `BRIEF_LLM`·`BRIEF_MODELS`(vars)를 넘겨요. 내 PC에서는 `node --env-file-if-exists=.env scripts/brief.js`.
+- [x] 결과는 임시 폴더에 다 쓴 뒤 `site/data/brief/`로 한 번에 옮겨요. 중간에 끊기면 그 배포는 브리핑이 통째로 없고, 화면은 카드를 숨겨요.
+- [x] 재사용: 라이브 사이트의 `data/brief/<file>.json`을 받아(`build_data.py`의 `fetch_live`처럼 `cache-control: no-cache`) `facts_hash`가 같으면 그대로 써요. 날짜로 판정하지 않아요. 7시 실행이 지난 데이터로 만든 브리핑이 10시 갱신 뒤에 남지 않게요.
+- [x] Actions 요약(`$GITHUB_STEP_SUMMARY`)에 ok·template·skipped·재사용 개수와 버린 문장 수.
 - 알림용 아티팩트(`alert-input`)는 이미 `site/data` 전체를 올려서 따로 할 일이 없어요.
 - 확인: 배포 시간 +1분 이내, 스모크 통과.
 
@@ -157,3 +157,7 @@
 ## 5. 결과
 
 (단계가 끝날 때마다 배포 커밋, 테스트 수, Lighthouse, 메모를 적어요.)
+
+- **1단계** (d4c6b7c): 테스트 브리핑 12개. 로컬 실행 15종목 → 템플릿 2 · 건너뜀 13. 판정 기준은 직전 거래일까지(오늘 값은 평소 폭 계산에서 뺌).
+- **2단계**: 테스트 브리핑 16개(전체 87). 키가 비면 그 기능만 꺼지고(`envOf` 가 빈 문자열을 없는 것으로), LLM 이 꺼져 있으면 라이브 브리핑을 받지도 않아요.
+  재사용은 LLM 문장(`status: ok`)일 때만 — 템플릿은 다시 만드는 게 더 싸요. 키 받는 법은 `docs/OPERATIONS.md` "키와 설정 변수".

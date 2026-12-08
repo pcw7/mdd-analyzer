@@ -57,6 +57,26 @@ jobs:
           export SITE_URL="https://$owner.github.io/$repo/"
           python scripts/build_data.py
 
+      # 브리핑은 덤이에요 — 실패하거나 늦어도 가격 배포는 그대로 나가요(카드만 안 보임).
+      # 키가 비어 있으면 그 단계(SEC · LLM · DART)만 건너뛰고 템플릿 문장으로 만들어요.
+      - name: 브리핑 만들기
+        timeout-minutes: 4
+        continue-on-error: true
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          BRIEF_LLM: ${{ vars.BRIEF_LLM }}
+          BRIEF_MODELS: ${{ vars.BRIEF_MODELS }}
+        run: |
+          owner="${GITHUB_REPOSITORY%/*}"; repo="${GITHUB_REPOSITORY#*/}"
+          export SITE_URL="https://$owner.github.io/$repo/"
+          node scripts/brief.js
+
+      - name: 브리핑 임시 폴더 치우기
+        if: always()
+        run: rm -rf site/data/brief.tmp
+
       - name: 헤드리스 스모크 테스트 (Chrome)
         # 방금 만든 사이트를 실제 브라우저로 열어 콘솔 오류 0 · 차트 렌더 · 비교 · 프리셋 · 차트 모드 · 테마 전환을 확인한다.
         # 실패하면 여기서 멈추고 이전 사이트가 그대로 남는다 (notify-failure 가 알린다)

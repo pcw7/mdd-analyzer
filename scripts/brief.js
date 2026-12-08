@@ -5,7 +5,11 @@
  * 종목마다 오늘의 큰 움직임 · 신고점 · 1년 최저가 같은 '사실'을 계산해 정해진 문장에 끼워 넣는다.
  * 문장 속 숫자는 모두 {id} 자리표시자이고, 채울 때 사실 값으로만 바뀐다. 하락률 · 매수 기준은 사이트 판정 줄의 몫이라 다루지 않는다.
  *
+ * 2단계: LLM 이 켜져 있으면(키가 있고 BRIEF_LLM 이 off 가 아님) 지난 배포의 브리핑을 받아, 사실 지문(facts_hash)이 같은
+ * LLM 문장은 다시 부르지 않고 그대로 쓴다. 날짜가 아니라 지문으로 판정해서, 7시 실행이 지난 데이터로 만든 문장이 10시 갱신 뒤에 남지 않는다.
+ *
  *   node scripts/brief.js [--data site/data] [--out <data>/brief]
+ *   내 PC: node --env-file-if-exists=.env scripts/brief.js
  */
 'use strict';
 
@@ -19,6 +23,39 @@ const FMT = require(path.join(__dirname, '..', 'site', 'format.js'));
 const MOVE_SIGMA = 2;      // 오늘 수익률이 평소 변동폭의 몇 배 이상이면 큰 움직임
 const MIN_RETURNS = 60;    // 평소 변동폭을 재려면 필요한 이전 수익률 수
 const SIGMA_WINDOW = 252;  // 약 1년 거래일
+const SITE_URL = 'https://pcw7.github.io/mdd-analyzer/';
+const LIVE_TIMEOUT = 10000;
+
+// 빈 문자열은 없는 것과 같다(.env 의 KEY=)
+function envOf(name, env = process.env) {
+  const v = env[name];
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
+}
+
+// LLM 을 쓸 수 있나: 키가 있고 BRIEF_LLM 이 off 가 아닐 때. 무료 모델만 쓴다(7단계)
+function llmEnabled(env = process.env) {
+  return !!envOf('OPENROUTER_API_KEY', env) && (envOf('BRIEF_LLM', env) || '').toLowerCase() !== 'off';
+}
+
+// 재사용은 LLM 문장만(템플릿은 공짜라 매번 새로). 사실 지문이 같고 지난 배포가 LLM 문장(ok)일 때
+function reusable(prev, hash, llmOn) {
+  return !!(llmOn && prev && prev.status === 'ok' && prev.facts_hash === hash
+    && Array.isArray(prev.sentences) && prev.sentences.length);
+}
+
+// 지난 배포의 브리핑. 못 받으면 null(첫 배포 · 404 · 네트워크)
+async function fetchPrevious(files, { siteUrl = SITE_URL, fetchImpl = fetch, timeoutMs = LIVE_TIMEOUT } = {}) {
+  const base = siteUrl.replace(/\/?$/, '/') + 'data/brief/';
+  const out = {};
+  await Promise.all(files.map(async (file) => {
+    try {
+      const res = await fetchImpl(base + encodeURIComponent(file),
+        { headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(timeoutMs) });
+      out[file] = res.ok ? await res.json() : null;
+    } catch { out[file] = null; }
+  }));
+  return out;
+}
 
 // 가격 데이터 한 종목에서 오늘의 사실을 뽑는다
 function priceFacts(raw) {
@@ -109,8 +146,10 @@ function factsHash(facts) {
 }
 
 // 한 종목의 브리핑. { brief, dropped } 를 돌려준다
-function buildBrief(entry, raw, { now = new Date(), events = [] } = {}) {
+function buildBrief(entry, raw, { now = new Date(), events = [], previous = null, llm = false } = {}) {
   const facts = priceFacts(raw);
+  const hash = factsHash(facts);
+  if (reusable(previous, hash, llm)) return { brief: { ...previous, events }, dropped: 0, reused: true };
   const byId = Object.fromEntries(facts.map((f) => [f.id, f]));
   const currency = entry.currency || raw.currency;
   const kinds = new Set(facts.map((f) => f.kind));
@@ -131,7 +170,7 @@ function buildBrief(entry, raw, { now = new Date(), events = [] } = {}) {
     generated_at: now.toISOString(),
     status: sentences.length ? 'template' : 'skipped',
     model: 'template',
-    facts_hash: factsHash(facts),
+    facts_hash: hash,
     sentences,
     facts: kept,
     events,
@@ -143,16 +182,18 @@ function buildBrief(entry, raw, { now = new Date(), events = [] } = {}) {
 // 전 종목을 outDir 에 쓴다. 임시 폴더에 다 쓴 뒤 통째로 바꿔 치기해서 옛 파일이 남거나 반쯤 쓰인 폴더가 생기지 않는다
 function writeAll(dataDir, outDir, opts = {}) {
   const index = JSON.parse(fs.readFileSync(path.join(dataDir, 'index.json'), 'utf8'));
-  const stats = { template: 0, skipped: 0, failed: 0, dropped: 0, files: 0 };
+  const stats = { ok: 0, template: 0, skipped: 0, reused: 0, failed: 0, dropped: 0, files: 0 };
   const tmp = `${outDir}.tmp`;
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(tmp, { recursive: true });
   for (const entry of index.tickers || []) {
     try {
       const raw = JSON.parse(fs.readFileSync(path.join(dataDir, entry.file), 'utf8'));
-      const { brief, dropped } = buildBrief(entry, raw, opts);
+      const prev = opts.previous ? opts.previous[entry.file] : null;
+      const { brief, dropped, reused } = buildBrief(entry, raw, { ...opts, previous: prev });
       fs.writeFileSync(path.join(tmp, entry.file), JSON.stringify(brief) + '\n');
-      stats[brief.status === 'template' ? 'template' : 'skipped']++;
+      stats[brief.status in stats ? brief.status : 'skipped']++;
+      if (reused) stats.reused++;
       stats.dropped += dropped;
       stats.files++;
     } catch (err) {
@@ -170,26 +211,35 @@ function argValue(argv, name) {
   return i >= 0 && argv[i + 1] ? argv[i + 1] : null;
 }
 
-function main(argv = process.argv.slice(2)) {
+async function main(argv = process.argv.slice(2), env = process.env) {
   const dataDir = path.resolve(argValue(argv, '--data') || path.join(__dirname, '..', 'site', 'data'));
   const outDir = path.resolve(argValue(argv, '--out') || path.join(dataDir, 'brief'));
-  let stats;
+  let index;
   try {
-    stats = writeAll(dataDir, outDir);
+    index = JSON.parse(fs.readFileSync(path.join(dataDir, 'index.json'), 'utf8'));
   } catch (err) {
     console.error(`index.json 을 읽지 못했어요: ${err.message}`);
     return 1;
   }
-  console.log(`브리핑 ${stats.files}개 저장 — 문장 있음 ${stats.template} · 건너뜀 ${stats.skipped} · 실패 ${stats.failed} · 버린 문장 ${stats.dropped}`);
-  const summary = process.env.GITHUB_STEP_SUMMARY;
+  const llm = llmEnabled(env);
+  const previous = llm
+    ? await fetchPrevious((index.tickers || []).map((e) => e.file), { siteUrl: envOf('SITE_URL', env) || SITE_URL })
+    : null;
+  const stats = writeAll(dataDir, outDir, { previous, llm });
+  console.log(`브리핑 ${stats.files}개 저장 — LLM ${stats.ok}(재사용 ${stats.reused}) · 템플릿 ${stats.template} · 건너뜀 ${stats.skipped}`
+    + ` · 실패 ${stats.failed} · 버린 문장 ${stats.dropped}${llm ? '' : ' · LLM 꺼짐'}`);
+  const summary = envOf('GITHUB_STEP_SUMMARY', env);
   if (summary) {
-    const md = ['### AI 브리핑', '', '| 문장 있음 | 건너뜀 | 실패 | 버린 문장 | 파일 |', '|---|---|---|---|---|',
-      `| ${stats.template} | ${stats.skipped} | ${stats.failed} | ${stats.dropped} | ${stats.files} |`, ''].join('\n');
+    const md = ['### AI 브리핑', '', '| LLM | 재사용 | 템플릿 | 건너뜀 | 실패 | 버린 문장 | 파일 |', '|---|---|---|---|---|---|---|',
+      `| ${llm ? stats.ok : '꺼짐'} | ${stats.reused} | ${stats.template} | ${stats.skipped} | ${stats.failed} | ${stats.dropped} | ${stats.files} |`, ''].join('\n');
     try { fs.appendFileSync(summary, md); } catch { /* 요약은 없어도 된다 */ }
   }
   return 0;
 }
 
-module.exports = { priceFacts, TEMPLATES, fill, validateSentence, factsHash, buildBrief, writeAll, main };
+module.exports = {
+  priceFacts, TEMPLATES, fill, validateSentence, factsHash, buildBrief, writeAll, main,
+  envOf, llmEnabled, reusable, fetchPrevious,
+};
 
-if (require.main === module) process.exit(main());
+if (require.main === module) main().then((code) => process.exit(code));
