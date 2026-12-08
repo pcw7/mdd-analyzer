@@ -41,7 +41,7 @@ test('큰 상승 · 하락: 부호를 지키고 음수는 빼기 기호(−)로 
   const g = brief.priceFacts(down);
   assert.ok(byId(g)['px.chg'].value < 0);
   assert.equal(brief.fill('{px.chg}', byId(g), 'USD'), '−5.0%');
-  assert.match(brief.fill('{px.move_x}', byId(g), 'USD'), /^\d+\.\d$/);
+  assert.match(brief.fill('{px.move_x}', byId(g), 'USD'), /^\d+\.\d배$/);
 });
 
 test('이전 수익률이 60개 미만이면 움직임 사실이 없다', () => {
@@ -84,7 +84,7 @@ test('fill: 단위별 서식과 모르는 id', () => {
   ]);
   assert.equal(brief.fill('{a}', facts, 'USD'), '$1,234.50');
   assert.equal(brief.fill('{a}', facts, 'KRW'), '₩1,235');
-  assert.equal(brief.fill('{b}배', facts, 'USD'), '2.3배');
+  assert.equal(brief.fill('{b}', facts, 'USD'), '2.3배');
   assert.equal(brief.fill('{c}', facts, 'USD'), '3월 7일');
   assert.throws(() => brief.fill('{zz}', facts, 'USD'));
 });
@@ -419,4 +419,13 @@ test('collectFilings: 연속 오류 두 번이면 그 소스를 멈추고, 한 �
   assert.deepEqual(calls, ['1', '2', '3']); // 1 은 터짐(계속), 2 · 3 연속 오류 → 4 는 안 부름
   assert.ok(r.notes.some((n) => /A: 공시 모으기 실패/.test(n)));
   assert.equal(brief.cleanNote('a\nb::c'), 'a b:c');
+});
+
+test('배수: "3.5배"로 채우고, 모델이 {배수}배 라고 써도 "배배"가 되지 않는다', () => {
+  const raw = series(300);
+  const extra = { facts: [fact('px.move_x', 'move', 3.5, 'x'), fact('px.chg', 'move', -0.104, 'pct')], sources: [] };
+  const out = { model: 'm:free', sentences: [{ raw: '평소 하루 움직임의 {px.move_x}배예요.', refs: [] }, { raw: '평소의 {px.move_x}만큼 움직였어요.', refs: [] }] };
+  const b = brief.buildBrief(USD, raw, { extra, llmOut: out, llm: true }).brief;
+  assert.deepEqual(b.sentences.map((s) => s.text), ['평소 하루 움직임의 3.5배예요.', '평소의 3.5배만큼 움직였어요.']);
+  assert.equal(brief.fill(brief.TEMPLATES.move, Object.fromEntries(extra.facts.map((f) => [f.id, f])), 'USD'), '오늘 하루 −10.4% 움직였어요. 지난 한 해 평소 하루 움직임의 3.5배예요.');
 });

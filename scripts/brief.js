@@ -158,7 +158,7 @@ function priceFacts(raw) {
 const TEMPLATES = {
   ath: '오늘 종가 {px.ath}로 최고가를 새로 썼어요.',
   low1y: '오늘 종가 {px.low1y}는 지난 한 해 중 가장 낮아요.',
-  move: '오늘 하루 {px.chg} 움직였어요. 지난 한 해 평소 하루 움직임의 {px.move_x}배예요.',
+  move: '오늘 하루 {px.chg} 움직였어요. 지난 한 해 평소 하루 움직임의 {px.move_x}예요.',
 };
 const KIND_ORDER = ['ath', 'low1y', 'move'];
 const MAX_SENTENCES = 3;
@@ -186,7 +186,7 @@ function fill(rawText, factsById, currency) {
     switch (f.unit) {
       case 'pct': return FMT.signedPct(f.value, 1);
       case 'money': return FMT.money(f.value, currency);
-      case 'x': return f.value.toFixed(1);
+      case 'x': return `${f.value.toFixed(1)}배`; // 배수는 '배'까지 — LLM 이 '3.5 만큼'처럼 단위 없이 쓰지 않게
       case 'label': return String(f.value);
       case 'big': return bigAmount(f.value, f.currency || currency);
       case 'date': {
@@ -245,12 +245,16 @@ function validateLlm(sentence, byId) {
   return { ok: true };
 }
 
+// 문장 서식(fill · 템플릿)이 바뀌면 올린다 — 지문이 바뀌어 지난 LLM 문장을 재사용하지 않고 새로 만든다
+// 2: 배수를 '3.5배'로 채움(2026-12-09)
+const FORMAT_VERSION = 2;
+
 // 사실 묶음의 지문. 순서와 무관하고, 값이 바뀌면 달라진다
 function factsHash(facts) {
   const rows = facts
     .map((f) => [f.id, f.kind, f.unit, f.date, typeof f.value === 'number' ? Math.round(f.value * 1e6) / 1e6 : String(f.value)])
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  return crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0, 16);
+  return crypto.createHash('sha256').update(JSON.stringify([FORMAT_VERSION, rows])).digest('hex').slice(0, 16);
 }
 
 // 한 종목의 브리핑. { brief, dropped } 를 돌려준다
@@ -271,8 +275,9 @@ function buildBrief(entry, raw, { now = new Date(), events = [], previous = null
   let dropped = 0;
   const take = (list, check) => {
     const out = [];
-    for (const s of list) {
+    for (let s of list) {
       if (out.length >= MAX_SENTENCES) break;
+      s = { ...s, raw: s.raw.replace(/(\{[a-z0-9_.]+\})\s*배/g, (m, ph) => (byId[ph.slice(1, -1)] && byId[ph.slice(1, -1)].unit === 'x' ? ph : m)) }; // '{배수}배' → 배배 방지
       if (!check(s, byId).ok) { dropped++; continue; }
       const refs = [...new Set([...refsOf(s.raw), ...(s.refs || [])])];
       out.push({ text: fill(s.raw, byId, currency), refs });
