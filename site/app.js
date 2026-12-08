@@ -332,8 +332,11 @@
   // AI 브리핑(정적 모드만): 가격 파일과 같은 이름의 data/brief/<파일>. 없거나 깨지면 null — 카드만 안 보이고 나머지는 그대로.
   // 가격과 같이 보내고(머리 스크립트가 미리 받는다) 가격이 온 뒤로는 1.5초까지만 기다린다. 날짜가 가격 마지막 날과 다르면 버린다
   const BRIEF_WAIT = 1500;
+  // 화면에 카드를 보일지. 2026-12-09 사용자 결정으로 숨김 — 품질을 다시 본 뒤 살릴지 정한다. false 면 브리핑 파일을 받지도 미리 받지도 않는다
+  // (배포의 브리핑 만들기는 그대로 돌아 data/brief/ 에 쌓인다). 살리려면 true 로 바꾸고 index.html 머리 스크립트 기본 목록에 'brief/QQQ.json' 을 되돌린다
+  const SHOW_BRIEF = false;
   function getBrief(entry) {
-    if (MODE !== 'static' || !entry) return Promise.resolve(null);
+    if (!SHOW_BRIEF || MODE !== 'static' || !entry) return Promise.resolve(null);
     return cached(`b:${entry.file}`, () => getJSON(`data/brief/${entry.file}`, { retries: 0, timeoutMs: 5000 })).catch(() => null);
   }
   async function briefFor(raw, pending) {
@@ -368,7 +371,7 @@
       const fx = state.catalog.fx || {};
       const map = {};
       for (const e of state.catalog.tickers) {
-        const files = [e.file, fx[e.currency] || null, `brief/${e.file}`];
+        const files = [e.file, fx[e.currency] || null, SHOW_BRIEF ? `brief/${e.file}` : null];
         for (const k of [e.code, e.symbol, e.label, e.name]) if (k) map[norm(k)] = files;
       }
       const list = entries();

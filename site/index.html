@@ -25,7 +25,7 @@
     var q=(new URLSearchParams(location.search).get('q')||'').replace(/\s+/g,'').toUpperCase();
     var saved=JSON.parse(localStorage.getItem('mdd.prefetch')||'null')||{};
     var files=saved.map&&saved.map[q||saved.first];
-    if(!files&&!q)files=['QQQ.json','fx/USD.json','brief/QQQ.json'];
+    if(!files&&!q)files=['QQQ.json','fx/USD.json'];
     for(var i=0;files&&i<files.length;i++)if(files[i])pre('data/'+files[i]);
   }catch(e){}})();
   </script>

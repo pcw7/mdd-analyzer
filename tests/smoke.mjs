@@ -86,9 +86,11 @@ try {
   const second = codes[1] || '';
   // 3차 폰 성능: index.html 머리 스크립트가 처음 방문에 미리 받는 기본 종목·환율 파일이 목록 첫 종목과 같은지(어긋나면 미리받기가 헛돈다)
   const html = await (await fetch(BASE)).text();
-  const pre = html.match(/files=\['([^']+)','([^']+)','([^']+)'\]/);
+  const appJs = await (await fetch(`${BASE}app.js`)).text();
+  const showBrief = /const SHOW_BRIEF = true/.test(appJs); // 카드 스위치(2026-12-09 부터 꺼 둠)
+  const pre = html.match(/files=\['([^']+)','([^']+)'(?:,'([^']+)')?\]/);
   const t0 = index.tickers[0];
-  check('미리받기 기본 = 목록 첫 종목', !!pre && pre[1] === t0.file && pre[2] === ((index.fx || {})[t0.currency] || '') && pre[3] === `brief/${t0.file}`, pre ? `${pre[1]} · ${pre[2]} · ${pre[3]}` : '머리 스크립트에 기본 파일 없음');
+  check('미리받기 기본 = 목록 첫 종목', !!pre && pre[1] === t0.file && pre[2] === ((index.fx || {})[t0.currency] || '') && (showBrief ? pre[3] === `brief/${t0.file}` : pre[3] === undefined), pre ? `${pre[1]} · ${pre[2]} · ${pre[3]}` : '머리 스크립트에 기본 파일 없음');
   check('종목 목록', codes.length > 0, `${codes.length}개`);
 
   await send('Page.navigate', { url: `${BASE}?q=${encodeURIComponent(first)}${second ? `&compare=${encodeURIComponent(second)}` : ''}` });
@@ -97,7 +99,7 @@ try {
   // 카드 글꼴은 시스템 글꼴, 첫 로드의 레이아웃 이동 합은 0.01 이하
   const bf = await fetch(`${BASE}data/brief/${t0.file}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const lastISO = new Date(t0.last * 86400000).toISOString().slice(0, 10);
-  const want = !!bf && bf.date === lastISO && ((bf.sentences || []).length > 0 || (bf.events || []).length > 0);
+  const want = showBrief && !!bf && bf.date === lastISO && ((bf.sentences || []).length > 0 || (bf.events || []).length > 0);
   const card = await ev(`(() => { const b = document.getElementById('brief'); return { shown: !b.hidden, deferred: b.dataset.deferred === '1', font: getComputedStyle(b).fontFamily, links: [...b.querySelectorAll('a')].every((a) => a.protocol === 'https:' && a.rel.includes('noopener')) }; })()`);
   check('브리핑 카드 보임/숨김', !!card && card.links && (card.shown ? want : !want || card.deferred), JSON.stringify({ want, ...(card || {}) }));
   check('브리핑 카드 글꼴 = 시스템 글꼴', !!card && /^system-ui/.test(card.font), card && card.font);
