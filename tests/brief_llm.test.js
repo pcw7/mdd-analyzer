@@ -135,3 +135,16 @@ test('프롬프트에 사실과 숫자 금지 규칙', () => {
   assert.ok(sys.content.includes('자리표시자') && sys.content.includes('숫자'));
   assert.ok(usr.content.includes('"px.chg"') && usr.content.includes('−7.8%') && usr.content.includes('3.2배'));
 });
+
+test('429 제공사 공용 한도(upstream)는 다음 모델로, 하루 무료 한도면 멈춤', async () => {
+  const say = (msg) => ({ ok: false, status: 429, text: async () => JSON.stringify({ error: { message: 'Provider returned error', code: 429, metadata: { raw: msg } } }) });
+  let f = fake(say('google/gemma-4-31b-it:free is temporarily rate-limited upstream. Please retry shortly'), ok(good));
+  let llm = createLlm({ apiKey: 'k', models: M, fetchImpl: f });
+  const r = await llm.write(entry, facts);
+  assert.ok(r && r.model === M[1]);
+  assert.strictEqual(llm.state.stopped, false);
+  f = fake(say('Rate limit exceeded: free-models-per-day'), ok(good));
+  llm = createLlm({ apiKey: 'k', models: M, fetchImpl: f });
+  assert.strictEqual(await llm.write(entry, facts), null);
+  assert.strictEqual(llm.state.reason, '429');
+});

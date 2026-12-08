@@ -101,6 +101,13 @@ function parseReply(text) {
   return out.length ? out : null;
 }
 
+// 429 본문이 계정의 하루 한도를 말하는지(제공사 쪽 일시 한도가 아니라)
+function isDailyLimit(text) {
+  const t = String(text || '');
+  if (/upstream|retry shortly/i.test(t)) return false;
+  return /per-day|per day|daily|free-models|credits/i.test(t) || !t.trim();
+}
+
 function createLlm({ apiKey, models, fetchImpl = fetch, timeoutMs = 20000, maxAttempts = 15, siteUrl = 'https://pcw7.github.io/mdd-analyzer/' }) {
   const state = { attempts: 0, stopped: false, reason: '' };
   // 방어: 무료가 아닌 id 는 여기서도 걸러낸다
@@ -127,7 +134,15 @@ function createLlm({ apiKey, models, fetchImpl = fetch, timeoutMs = 20000, maxAt
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch { continue; } // 시간 초과 · 네트워크 오류 → 다음 모델
-      if ([429, 402, 401, 403].includes(res.status)) { stop(String(res.status)); return null; } // 한도 · 결제 필요 · 키 문제: 이 실행에서는 더 부르지 않는다
+      if ([402, 401, 403].includes(res.status)) { stop(String(res.status)); return null; } // 결제 필요 · 키 문제: 이 실행에서는 더 부르지 않는다
+      if (res.status === 429) {
+        // 429 는 두 가지: 우리 계정의 하루 무료 한도(free-models-per-day) → 멈춤, 그 모델 제공사의 공용 한도(upstream) → 다음 모델.
+        // 2026-12-08 첫 배포에서 gemma 가 upstream 429 를 냈는데 멈춰 버려서 나눴다
+        let text = '';
+        try { text = await res.text(); } catch { /* 본문 없음 */ }
+        if (isDailyLimit(text)) { stop('429'); return null; }
+        continue;
+      }
       if (!res.ok) continue;
       let sentences = null;
       try {
@@ -143,4 +158,5 @@ function createLlm({ apiKey, models, fetchImpl = fetch, timeoutMs = 20000, maxAt
   return { write, state };
 }
 
-module.exports = { DEFAULT_MODELS, parseModels, createLlm, buildMessages, parseReply };
+module.exports = {
+  isDailyLimit, DEFAULT_MODELS, parseModels, createLlm, buildMessages, parseReply };
