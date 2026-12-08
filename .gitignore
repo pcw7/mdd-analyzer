@@ -14,3 +14,8 @@ site/data/
 # 공유 카드(OG 페이지·이미지)는 빌드 때 만든다
 site/s/
 site/s.tmp/
+
+# 키는 저장소에 올리지 않는다. 변수 이름과 설명은 .env.example 에 있다
+.env
+.env.*
+!.env.example

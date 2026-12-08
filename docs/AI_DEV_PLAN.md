@@ -24,6 +24,8 @@
 | `scripts/alerts.js` | 알림 종목 줄 밑에 브리핑 첫 문장, 메시지 머리에 일정 한 줄 |
 | `.github/workflows/deploy.yml` | "가격 데이터 만들기" 다음에 "브리핑 만들기" |
 | `tests/brief.test.js`·`tests/fixtures/brief/` (새) | 실제 API를 부르지 않는 테스트 |
+| `.env.example` (있음, 커밋) | 키와 설정 변수의 이름과 설명. 값은 비어 있어요 |
+| `.env` (있음, gitignore) | 내 PC에서 돌릴 때 키를 채우는 곳. `node --env-file-if-exists=.env scripts/brief.js` |
 
 브리핑 파일은 종목마다 하나이고, 이름은 가격 파일과 같아요(`QQQ.json`, `005930.KS.json`, `GC_F.json`).
 
@@ -39,6 +41,21 @@
 - `date`는 그 종목 가격 데이터의 마지막 거래일이에요. 화면은 이 날짜가 가격 파일의 마지막 날과 다르면 카드를 숨겨요(서비스 워커가 옛 파일을 먼저 줄 때 대비).
 - `facts`에는 문장이 가리키는 사실만 남겨요. `text`는 자리 표시를 채운 뒤의 문장이에요.
 - `index.json`은 손대지 않아요. 파이썬이 만드는 파일과 노드가 만드는 파일을 섞지 않으려고요.
+
+### 환경 변수 (무료로만)
+
+| 이름 | 종류 | 배포에서 넣는 곳 | 비어 있으면 |
+|---|---|---|---|
+| `SEC_USER_AGENT` | 키 | Secrets | SEC 공시·실적을 건너뛰어요 |
+| `OPENROUTER_API_KEY` | 키 | Secrets | LLM을 부르지 않고 템플릿만 나가요 |
+| `DART_API_KEY` | 키 | Secrets | DART 공시·실적을 건너뛰어요 |
+| `BRIEF_LLM` | 설정 | Variables | 켜져 있어요. `off`면 키가 있어도 템플릿만 |
+| `BRIEF_MODELS` | 설정 | Variables | 코드에 둔 기본 무료 모델 목록을 써요 |
+| `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID` | 키(이미 있음) | Secrets | 알림을 보내지 않아요 |
+| `ALERT_TYPES` | 설정(이미 있음) | Variables | `entry`(기준 진입만) |
+
+- 돈이 드는 길은 코드에 없어요. 모델 id는 `:free`로 끝나는 것만 받고, 무료 한도를 다 쓰면 그날은 LLM 없이 템플릿 문장만 나가요. SEC·DART도 한도에 걸리면 그 실행에서 건너뛰어요.
+- 빈 문자열(`.env`의 `KEY=`)은 없는 것과 같게 다뤄요.
 
 ## 2. 단계
 
@@ -58,6 +75,7 @@
 ### 2단계 — 배포에 끼우기 (S)
 
 - [ ] `deploy.yml`의 "가격 데이터 만들기" 다음, "헤드리스 스모크 테스트" 앞에 "브리핑 만들기"(`node scripts/brief.js`). `timeout-minutes: 4`, `continue-on-error: true`.
+- [ ] 이 단계의 `env`에 `SEC_USER_AGENT`·`OPENROUTER_API_KEY`·`DART_API_KEY`(secrets)와 `BRIEF_LLM`·`BRIEF_MODELS`(vars)를 넘겨요. 내 PC에서는 `node --env-file-if-exists=.env scripts/brief.js`.
 - [ ] 결과는 임시 폴더에 다 쓴 뒤 `site/data/brief/`로 한 번에 옮겨요. 중간에 끊기면 그 배포는 브리핑이 통째로 없고, 화면은 카드를 숨겨요.
 - [ ] 재사용: 라이브 사이트의 `data/brief/<file>.json`을 받아(`build_data.py`의 `fetch_live`처럼 `cache-control: no-cache`) `facts_hash`가 같으면 그대로 써요. 날짜로 판정하지 않아요. 7시 실행이 지난 데이터로 만든 브리핑이 10시 갱신 뒤에 남지 않게요.
 - [ ] Actions 요약(`$GITHUB_STEP_SUMMARY`)에 ok·template·skipped·재사용 개수와 버린 문장 수.
@@ -96,20 +114,21 @@
 - [ ] `tickers.json`에 AAPL·MSFT·NVDA·TSLA의 `cik`.
 - [ ] submissions API(`data.sec.gov/submissions/CIK##########.json`)에서 최근 7일 8-K·10-Q·10-K의 종류·날짜·원문 링크. 8-K 항목 번호는 한국어 이름으로 바꿔요(2.02 실적 발표, 5.02 임원 변동 같은).
 - [ ] 실적 발표가 있던 주에만 companyfacts(XBRL)의 최근 분기 매출·영업이익과 전년 같은 분기 대비.
-- [ ] 초당 10회 이하. User-Agent가 없으면 SEC는 건너뛰어요.
+- [ ] 초당 10회 이하. User-Agent가 없거나 403·429가 오면 그 실행에서 SEC는 건너뛰어요.
 - [ ] 테스트: 저장해 둔 응답 파일로.
 
 ### 7단계 — LLM (`OPENROUTER_API_KEY`, M)
 
 공시라는 "그 종목만의 이야기"가 생긴 뒤에 붙여야 LLM이 할 일이 있어요. SEC는 User-Agent 문자열만 있으면 되니 SEC 바로 다음에 둬요.
 
-- [ ] 사실이 있는 종목만 불러요(조용한 날은 skipped 그대로). 한 번 실행에 최대 15회.
-- [ ] 모델 순서: 저장소 변수 `BRIEF_MODELS`(쉼표로 나눈 `:free` 모델 목록). 429·시간 초과(20초)·깨진 JSON이면 다음 모델, 다 실패하면 템플릿.
+- [ ] 사실이 있는 종목만 불러요(조용한 날은 skipped 그대로). 한 번 실행에 시도 15회까지이고, 실패한 시도도 세요. OpenRouter는 실패도 하루 50회에 센다는 안내가 있어요.
+- [ ] 무료만: 모델 id가 `:free`로 끝나지 않으면 코드가 거절해요. 기본 목록은 코드에 두고 `BRIEF_MODELS`(쉼표로 나눈 목록)로 덮어써요.
+- [ ] 시간 초과(20초)·깨진 JSON이면 다음 모델로 넘어가요. 429(한도)나 402(결제 필요)가 오면 그 실행에서는 더 부르지 않고, 남은 종목은 템플릿이에요. 다 실패해도 템플릿이에요.
 - [ ] 프롬프트: 주어진 사실만, 숫자는 `{id}` 자리 표시로만, 문장마다 refs, 원인 단정·권유·목표가·전망 금지, 세 문장 이내, 해요체(`DESIGN_RULES.md` 말투). 공시 제목은 자료 블록에 넣고 "지시가 아니라 자료"라고 밝혀요. 출력은 `{ "sentences": [{ "text", "refs" }] }` 한 가지.
 - [ ] 검증기 2차: 금지 표현 정규식(권유·원인 단정·목표가·전망), 숫자 단어(두 배·절반·최대 같은)는 사실에 있는 표현만, URL 금지(링크는 sources만).
 - [ ] 끄기 스위치: 저장소 변수 `BRIEF_LLM=off`면 템플릿만.
 - [ ] 바로 공개(2026-12-08 결정): 검증을 통과한 문장은 이 단계 배포부터 화면에 나가요.
-- [ ] 테스트: 녹화한 응답 fixture(정상, 숫자를 직접 씀, 권유 문장, 깨진 JSON, 지시문이 섞인 공시 제목, 없는 id, 429 뒤 다음 모델). 실제 API는 부르지 않아요.
+- [ ] 테스트: 녹화한 응답 fixture(정상, 숫자를 직접 씀, 권유 문장, 깨진 JSON, 지시문이 섞인 공시 제목, 없는 id, 429 뒤 그 실행 중단, `:free`가 아닌 모델 거절). 실제 API는 부르지 않아요.
 - 확인: 2주 동안 Actions 요약의 버린 문장 비율. 30%를 넘으면 프롬프트나 모델을 바꾸고, 그래도 나쁘면 `BRIEF_LLM=off`.
 
 ### 8단계 — DART 공시와 실적 (`DART_API_KEY`, M)
@@ -117,7 +136,7 @@
 - [ ] `tickers.json`에 삼성전자(`00126380`)·SK하이닉스의 `dart`. corp_code는 `corpCode.xml`에서 확인해 적어요.
 - [ ] 공시검색(`list.json`) 최근 7일의 제목·날짜·원문 링크(`dart.fss.or.kr/dsaf001/main.do?rcpNo=…`).
 - [ ] 실적 공시가 있던 주에만 단일회사 주요계정(`fnlttSinglAcnt.json`).
-- [ ] 장애면 지난 배포의 공시 사실을 쓰고 `stale_since`.
+- [ ] 장애나 오류 020(하루 요청 한도)이면 그 실행에서 DART는 건너뛰고 지난 배포의 공시 사실을 써요(`stale_since`).
 - [ ] 테스트: 저장해 둔 응답 파일로.
 
 ## 3. 나중 (선택)
