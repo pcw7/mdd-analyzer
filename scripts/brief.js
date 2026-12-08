@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+/*
+ * AI 브리핑 1단계: 가격 사실(facts)만으로 만드는 템플릿 브리핑.
+ *
+ * 종목마다 오늘의 큰 움직임 · 신고점 · 1년 최저가 같은 '사실'을 계산해 정해진 문장에 끼워 넣는다.
+ * 문장 속 숫자는 모두 {id} 자리표시자이고, 채울 때 사실 값으로만 바뀐다. 하락률 · 매수 기준은 사이트 판정 줄의 몫이라 다루지 않는다.
+ *
+ *   node scripts/brief.js [--data site/data] [--out <data>/brief]
+ */
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const MDD = require(path.join(__dirname, '..', 'site', 'mdd.js'));
+const FMT = require(path.join(__dirname, '..', 'site', 'format.js'));
+
+const MOVE_SIGMA = 2;      // 오늘 수익률이 평소 변동폭의 몇 배 이상이면 큰 움직임
+const MIN_RETURNS = 60;    // 평소 변동폭을 재려면 필요한 이전 수익률 수
+const SIGMA_WINDOW = 252;  // 약 1년 거래일
+
+// 가격 데이터 한 종목에서 오늘의 사실을 뽑는다
+function priceFacts(raw) {
+  const { days, close } = MDD.analyze(raw.d, raw.close).series;
+  const n = close.length;
+  const date = MDD.dayToISO(days[n - 1]);
+  const last = close[n - 1];
+  const facts = [];
+
+  // 큰 움직임: 오늘 수익률을 이전 수익률(오늘 제외, 최대 252개)의 표준편차와 비교
+  const rets = [];
+  for (let i = 1; i < n; i++) rets.push(close[i] / close[i - 1] - 1);
+  const r = rets[rets.length - 1];
+  const prev = rets.slice(0, -1).slice(-SIGMA_WINDOW);
+  if (prev.length >= MIN_RETURNS) {
+    const mean = prev.reduce((a, b) => a + b, 0) / prev.length;
+    const sigma = Math.sqrt(prev.reduce((a, b) => a + (b - mean) ** 2, 0) / prev.length);
+    if (sigma > 0 && Math.abs(r) >= MOVE_SIGMA * sigma) {
+      facts.push({ id: 'px.chg', kind: 'move', value: r, unit: 'pct', date });
+      facts.push({ id: 'px.move_x', kind: 'move', value: Math.abs(r) / sigma, unit: 'x', date });
+    }
+  }
+
+  // 신고점: 이전 모든 종가보다 엄격히 높을 때
+  if (n >= 2 && close.slice(0, n - 1).every((v) => last > v)) {
+    facts.push({ id: 'px.ath', kind: 'ath', value: last, unit: 'money', date });
+  }
+
+  // 1년 최저: 오늘 포함 252개 종가 중 오늘만 가장 낮을 때
+  if (n >= SIGMA_WINDOW + 1 && close.slice(n - SIGMA_WINDOW, n - 1).every((v) => last < v)) {
+    facts.push({ id: 'px.low1y', kind: 'low1y', value: last, unit: 'money', date });
+  }
+  return facts;
+}
+
+// 종류별 원문. 숫자는 자리표시자로만 쓴다
+const TEMPLATES = {
+  ath: '오늘 종가 {px.ath}로 최고가를 새로 썼어요.',
+  low1y: '오늘 종가 {px.low1y}는 지난 한 해 중 가장 낮아요.',
+  move: '오늘 하루 {px.chg} 움직였어요. 지난 한 해 평소 하루 움직임의 {px.move_x}배예요.',
+};
+const KIND_ORDER = ['ath', 'low1y', 'move'];
+const MAX_SENTENCES = 3;
+const PLACEHOLDER = /\{([a-z0-9_.]+)\}/g;
+
+function refsOf(raw) {
+  return [...raw.matchAll(PLACEHOLDER)].map((m) => m[1]);
+}
+
+// 원문의 자리표시자를 사실 값으로 채운다
+function fill(rawText, factsById, currency) {
+  return rawText.replace(PLACEHOLDER, (_, id) => {
+    const f = factsById[id];
+    if (!f) throw new Error(`알 수 없는 사실 id: ${id}`);
+    switch (f.unit) {
+      case 'pct': return FMT.signedPct(f.value, 1);
+      case 'money': return FMT.money(f.value, currency);
+      case 'x': return f.value.toFixed(1);
+      case 'date': {
+        const [, m, d] = String(f.value).split('-');
+        return `${Number(m)}월 ${Number(d)}일`;
+      }
+      default: throw new Error(`알 수 없는 단위: ${f.unit}`);
+    }
+  });
+}
+
+const FORBIDDEN = /(매수|매도)\s*(하세요|하라|추천)|사세요|파세요|추천|목표\s*가|전망|오를\s*것|내릴\s*것|떨어질\s*것|때문에/;
+
+// 문장 검사: 숫자 직접 입력 · 모르는 사실 · 링크 · 조언/인과/예측 표현을 막는다
+function validateSentence(sentence, factsById) {
+  const raw = sentence && sentence.raw;
+  if (typeof raw !== 'string' || !raw.trim()) return { ok: false, reason: 'empty' };
+  if (/[0-9０-９]/.test(raw.replace(PLACEHOLDER, ''))) return { ok: false, reason: 'digit' };
+  const ids = [...refsOf(raw), ...((sentence.refs) || [])];
+  if (ids.some((id) => !factsById[id])) return { ok: false, reason: 'unknown_ref' };
+  if (/https?:|www\./i.test(raw)) return { ok: false, reason: 'url' };
+  if (FORBIDDEN.test(raw)) return { ok: false, reason: 'forbidden' };
+  return { ok: true };
+}
+
+// 사실 묶음의 지문. 순서와 무관하고, 값이 바뀌면 달라진다
+function factsHash(facts) {
+  const rows = facts
+    .map((f) => [f.id, f.kind, f.unit, f.date, Math.round(f.value * 1e6) / 1e6])
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0, 16);
+}
+
+// 한 종목의 브리핑. { brief, dropped } 를 돌려준다
+function buildBrief(entry, raw, { now = new Date(), events = [] } = {}) {
+  const facts = priceFacts(raw);
+  const byId = Object.fromEntries(facts.map((f) => [f.id, f]));
+  const currency = entry.currency || raw.currency;
+  const kinds = new Set(facts.map((f) => f.kind));
+  const sentences = [];
+  const used = new Set();
+  let dropped = 0;
+  for (const kind of KIND_ORDER) {
+    if (!kinds.has(kind) || sentences.length >= MAX_SENTENCES) continue;
+    const s = { raw: TEMPLATES[kind], refs: refsOf(TEMPLATES[kind]) };
+    if (!validateSentence(s, byId).ok) { dropped++; continue; }
+    sentences.push({ text: fill(s.raw, byId, currency), refs: s.refs });
+    s.refs.forEach((id) => used.add(id));
+  }
+  const kept = facts.filter((f) => used.has(f.id));
+  const days = MDD.analyze(raw.d, raw.close).series.days;
+  const brief = {
+    date: MDD.dayToISO(days[days.length - 1]),
+    generated_at: now.toISOString(),
+    status: sentences.length ? 'template' : 'skipped',
+    model: 'template',
+    facts_hash: factsHash(facts),
+    sentences,
+    facts: kept,
+    events,
+    sources: [],
+  };
+  return { brief, dropped };
+}
+
+// 전 종목을 outDir 에 쓴다. 임시 폴더에 다 쓴 뒤 통째로 바꿔 치기해서 옛 파일이 남거나 반쯤 쓰인 폴더가 생기지 않는다
+function writeAll(dataDir, outDir, opts = {}) {
+  const index = JSON.parse(fs.readFileSync(path.join(dataDir, 'index.json'), 'utf8'));
+  const stats = { template: 0, skipped: 0, failed: 0, dropped: 0, files: 0 };
+  const tmp = `${outDir}.tmp`;
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+  for (const entry of index.tickers || []) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(path.join(dataDir, entry.file), 'utf8'));
+      const { brief, dropped } = buildBrief(entry, raw, opts);
+      fs.writeFileSync(path.join(tmp, entry.file), JSON.stringify(brief) + '\n');
+      stats[brief.status === 'template' ? 'template' : 'skipped']++;
+      stats.dropped += dropped;
+      stats.files++;
+    } catch (err) {
+      stats.failed++;
+      console.error(`${entry.code || entry.file}: 브리핑 실패 - ${err.message}`);
+    }
+  }
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.renameSync(tmp, outDir);
+  return stats;
+}
+
+function argValue(argv, name) {
+  const i = argv.indexOf(name);
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : null;
+}
+
+function main(argv = process.argv.slice(2)) {
+  const dataDir = path.resolve(argValue(argv, '--data') || path.join(__dirname, '..', 'site', 'data'));
+  const outDir = path.resolve(argValue(argv, '--out') || path.join(dataDir, 'brief'));
+  let stats;
+  try {
+    stats = writeAll(dataDir, outDir);
+  } catch (err) {
+    console.error(`index.json 을 읽지 못했어요: ${err.message}`);
+    return 1;
+  }
+  console.log(`브리핑 ${stats.files}개 저장 — 문장 있음 ${stats.template} · 건너뜀 ${stats.skipped} · 실패 ${stats.failed} · 버린 문장 ${stats.dropped}`);
+  const summary = process.env.GITHUB_STEP_SUMMARY;
+  if (summary) {
+    const md = ['### AI 브리핑', '', '| 문장 있음 | 건너뜀 | 실패 | 버린 문장 | 파일 |', '|---|---|---|---|---|',
+      `| ${stats.template} | ${stats.skipped} | ${stats.failed} | ${stats.dropped} | ${stats.files} |`, ''].join('\n');
+    try { fs.appendFileSync(summary, md); } catch { /* 요약은 없어도 된다 */ }
+  }
+  return 0;
+}
+
+module.exports = { priceFacts, TEMPLATES, fill, validateSentence, factsHash, buildBrief, writeAll, main };
+
+if (require.main === module) process.exit(main());
