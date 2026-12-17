@@ -485,6 +485,7 @@
       return false;
     } finally {
       if (my === state.req) { skelClear(false); document.body.classList.remove('pre'); }
+      if (refreshPending && my === state.req) setTimeout(() => { if (refreshPending) scheduleRefresh(); }, 0);
       if (introPending) { introPending = false; startIntro(); }
       if (my === state.req && !deferredDone) {
         document.body.classList.remove('loading');
@@ -3053,20 +3054,31 @@
     const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
     if (MODE !== 'static' || !('serviceWorker' in navigator) || !secure) return;
     navigator.serviceWorker.register('./sw.js').catch(() => {});
-    // 서비스 워커는 데이터를 캐시에서 먼저 주고 뒤에서 새로 받는다. 받은 것이 다르면 알려 주므로 조용히 갈아 끼운다
+  }
+
+  // 서비스 워커는 데이터를 캐시에서 먼저 주고 뒤에서 새로 받는다. 받은 것이 다르면 알려 주므로 조용히 갈아 끼운다.
+  // 듣기는 시작하자마자 붙인다 — 지난 방문의 서비스 워커가 이미 이 페이지를 맡고 있어서, 첫 데이터 요청의 새로 받기가 첫 그림보다 먼저
+  // 끝나 알림이 온다. 예전에는 등록(첫 그림 1초 뒤) 때 붙여서 그 알림을 놓쳤고, 오랜만에 열면 지난 데이터가 그 방문 내내 남았다(2026-12-17)
+  function listenForDataUpdates() {
+    if (MODE !== 'static' || !('serviceWorker' in navigator)) return;
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data && e.data.type === 'data-updated') scheduleRefresh();
     });
+    try { navigator.serviceWorker.startMessages(); } catch { /* 옛 브라우저 */ }
   }
 
   // 새 데이터 알림은 파일마다 오므로 0.8초 모아서 한 번만. 불러오는 중이면 건너뛴다(그 불러오기가 이미 새 것을 받는다)
+  // 불러오는 중이거나 첫 그림 전에 온 알림은 버리지 않고 기억했다가, 그 불러오기가 끝나면 한 번 갈아 끼운다(그 불러오기는 캐시의 옛 것을 받았을 수 있다)
   let refreshTimer = null;
+  let refreshPending = false;
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(refreshData, 800);
   }
   async function refreshData() {
-    if (MODE !== 'static' || !state.raw || document.body.classList.contains('loading')) return;
+    if (MODE !== 'static') return;
+    if (!state.raw || document.body.classList.contains('loading')) { refreshPending = true; return; }
+    refreshPending = false;
     const my = ++state.req;
     try {
       cache.clear();
@@ -3363,6 +3375,7 @@
   window.addEventListener('error', (e) => { if (e.error || e.message) reportError(e.error || e.message); });
   window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
   updateOnlineBadge();
+  listenForDataUpdates(); // 첫 데이터 요청보다 먼저 — 그 요청의 새 데이터 알림을 놓치지 않게
   scheduleServiceWorker(6000); // 첫 공개 뒤(load 에서 1초) 또는 늦어도 6초 뒤 — 사전 캐시가 첫 그림(LCP)과 대역폭을 다투지 않게(3차 폰 성능)
   document.body.classList.add('sheet-parked'); // 폰: 닫힌 종목 시트는 레이아웃에서 뺀다(style.css 의 content-visibility). openSheet 가 푼다
   init();
