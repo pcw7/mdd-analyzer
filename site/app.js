@@ -3071,18 +3071,30 @@
   // 불러오는 중이거나 첫 그림 전에 온 알림은 버리지 않고 기억했다가, 그 불러오기가 끝나면 한 번 갈아 끼운다(그 불러오기는 캐시의 옛 것을 받았을 수 있다)
   let refreshTimer = null;
   let refreshPending = false;
+  let lastFetch = Date.now();
+  // 탭이나 홈 화면 앱을 열어 둔 채 다른 일을 하다 돌아오면 페이지가 다시 열리지 않는다. 30분 넘게 지났으면 조용히 다시 받는다(2026-12-17)
+  const STALE_TAB = 30 * 60 * 1000;
+  document.addEventListener('visibilitychange', () => {
+    if (MODE !== 'static' || document.visibilityState !== 'visible' || Date.now() - lastFetch < STALE_TAB) return;
+    lastFetch = Date.now();
+    refreshData(true);
+  });
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshData, 800);
+    refreshTimer = setTimeout(() => refreshData(), 800);
   }
-  async function refreshData() {
+  // quiet: 탭으로 돌아왔을 때처럼 바뀌었는지 모르고 다시 받는 경우 — 데이터 생성 시각이 같으면 아무것도 하지 않는다
+  async function refreshData(quiet = false) {
     if (MODE !== 'static') return;
-    if (!state.raw || document.body.classList.contains('loading')) { refreshPending = true; return; }
+    if (!state.raw || document.body.classList.contains('loading')) { if (!quiet) refreshPending = true; return; }
     refreshPending = false;
+    lastFetch = Date.now();
     const my = ++state.req;
+    const before = state.catalog && state.catalog.generated_at;
     try {
       cache.clear();
       await loadCatalog();
+      if (quiet && state.catalog && state.catalog.generated_at === before) return;
       const { raw, fx } = await getPricesAndFx(state.raw.code);
       if (my !== state.req) return;
       updateDataInfo();
